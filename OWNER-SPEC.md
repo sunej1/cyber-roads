@@ -10,7 +10,7 @@ Meridian should feel visually impressive, atmospheric, and grounded in cyberpunk
 
 ## Current milestone and review gate
 
-1. The dedicated urban-planning thread develops the replacement map. Plan district locations on land first, then build the complete street, transit, pedestrian, and waterfront infrastructure. The owner wants to fly and inspect this version with **no buildings**.
+1. The dedicated urban-planning thread develops the replacement map. Plan district locations on land first, then build the complete street, transit, pedestrian, and waterfront infrastructure. Publish this version with **no buildings** to the existing GitHub Pages game so the owner can fly and inspect it.
 2. **Wait for the owner's next prompt** before developing building assets. Rebuild them one district at a time.
 
 ## Geography and street planning
