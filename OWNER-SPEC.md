@@ -10,11 +10,12 @@ Meridian should feel visually impressive, atmospheric, and grounded in cyberpunk
 
 ## Current milestone and review gate
 
-1. Design the districts individually as the building blocks of an infinite, procedurally generated Meridian. Plan how neighboring districts connect and blend. The dedicated urban-planning thread develops the map and its infrastructure. Publish the **building-free** version to the existing GitHub Pages game for the owner's flight review.
+1. Design Upper-class Residential first, as an inland district. Defer waterfront design until the owner returns to it. Districts are the building blocks of an infinite, procedurally generated Meridian. The dedicated urban-planning thread develops the map and its infrastructure. Publish the **building-free** version to the existing GitHub Pages game for the owner's flight review.
 2. **Wait for the owner's next prompt** before developing building assets. Rebuild them one district at a time.
 
 ## Geography and street planning
 
+- Use largely hexagonal district planning boundaries. Neighboring districts must be allowed to adjoin, and connections on their facing sides must match, including the direction of highway entries and exits.
 - Keep both land and water. Include broad expanses of sheltered harbor water on the scale the owner associates with Hong Kong, and narrow rivers only a few meters across. Give Riverfront Commercial a recognizable river frontage and Docklands a working harbor. Water and its banks should read clearly from the hovercar.
 - Give every piece of infrastructure an identifiable purpose. Placement should follow who or what needs access, the destinations being connected, and the geography. Use curves in streets, waterfronts, and routes where the terrain or the journey calls for them.
 - Plan passenger transit around the strongest boarding and alighting demand. Routes must turn smoothly, with no right-angle corners. The owner favors a monorail or hovering system over conventional rails. The exact guideway design is open.
