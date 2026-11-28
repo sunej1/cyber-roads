@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { randomFor } from './flight.js';
+import { randomFor } from './flight-controls.js';
 
 export function createRain(scene, camera, fewerDrops, lights) {
   const card = new THREE.PlaneGeometry(1, 1);
