@@ -34,7 +34,7 @@ Meridian should feel visually impressive, atmospheric, and grounded in cyberpunk
 | Slums | Improvised architecture |
 | Mass housing district | Brutalism |
 | Industrial district | Industrial utilitarianism |
-| Upper-class residential district | Organic futurism |
+| Upper-class residential district | Dense organic futurism. Join residential frontages at street level and put the main gardens on future roof terraces and stepped podiums. Keep ground-level public spaces compact. |
 | Entertainment district | Commercial maximalism |
 | Technology bazaar | High-tech architecture |
 | Docklands | Maritime industrial architecture and a working waterfront |
