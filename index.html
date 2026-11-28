@@ -14,14 +14,14 @@
 
       <section id="menu" class="launch frame" aria-labelledby="launch-title">
         <div class="launch-inner">
-          <p class="location"><span aria-hidden="true"></span> Meridian City <span class="location-divider">/</span> 22:47</p>
+          <p class="location"><span aria-hidden="true"></span> Meridian City <span class="location-divider">/</span> Estuary survey</p>
           <h1 id="launch-title">CYBER<span> ROADS</span></h1>
-          <p id="menu-copy" class="intro">Take the controls at Harbor Approach.</p>
+          <p id="menu-copy" class="intro">Depart from Docklands and follow the Meridian River inland.</p>
           <div class="launch-actions">
             <button id="explore" class="action primary" type="button"><span>Explore Meridian</span><span aria-hidden="true">↗</span></button>
             <button id="tour" class="action secondary" type="button"><span>Start guided flight</span><span aria-hidden="true">↗</span></button>
-            <button id="district-tour" class="action secondary" type="button"><span>Start district tour</span><span aria-hidden="true">↗</span></button>
-            <button id="restart" class="text-button" type="button" hidden>Restart at Harbor Approach</button>
+            <button id="atlas-menu" class="action secondary" type="button"><span>Inspect city plan</span><span aria-hidden="true">↗</span></button>
+            <button id="restart" class="text-button" type="button" hidden>Restart at Docklands</button>
           </div>
           <p id="unsupported" class="notice" role="alert" hidden></p>
         </div>
@@ -31,6 +31,7 @@
         <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>CYBER ROADS</span></div>
         <div class="flight-state"><span class="status-dot"></span><span id="state">System ready</span></div>
         <div class="top-actions">
+          <button id="atlas-open" class="icon-button lighting-button" type="button" title="Open city plan (M)">City plan</button>
           <button id="lighting" class="icon-button lighting-button" type="button" aria-pressed="false" title="Wet-surface reflections and contact shadows" hidden>Ray effects</button>
           <button id="camera" class="icon-button" type="button" aria-label="Switch camera" title="Switch camera (C)" hidden><span class="camera-icon"></span></button>
           <button id="pause" class="icon-button" type="button" aria-label="Pause flight" title="Pause (Esc)" hidden><span class="pause-icon"></span></button>
@@ -40,16 +41,16 @@
       <aside class="route-panel frame" aria-labelledby="map-title">
         <div class="panel-label"><h2 id="map-title">Navigation</h2><span id="map-detail">City map</span></div>
         <canvas id="map" width="472" height="254" aria-label="Meridian City map with heading marker" role="img"></canvas>
-        <ul id="districts" class="districts"></ul>
-        <div class="route-footer"><span class="status-dot"></span><span id="map-sector">Harbor Approach</span></div>
+
+        <div class="route-footer"><span class="status-dot"></span><span id="map-sector">Docklands</span></div>
         <div class="landmark" id="landmark-name" hidden></div>
       </aside>
 
       <section class="hud" aria-label="Flight instruments" hidden>
         <div class="hud-location">
           <span class="small-label">Current sector</span>
-          <strong id="sector">Harbor Approach</strong>
-          <span id="sector-description">South breakwater</span>
+          <strong id="sector">Docklands</strong>
+          <span id="sector-description">Maritime industrial</span>
         </div>
         <div class="gauges">
           <div class="gauge"><span class="small-label">Speed</span><div><strong id="speed">000</strong><span> km/h</span></div></div>
@@ -70,6 +71,14 @@
         <span class="optional-control"><kbd>C</kbd> Camera</span>
         <span class="optional-control"><kbd>Esc</kbd> Pause</span>
       </footer>
+      <dialog id="atlas" aria-labelledby="atlas-title">
+        <header><div><p class="small-label">Meridian City</p><h2 id="atlas-title">River &amp; street plan</h2></div>
+          <button id="atlas-close" type="button" aria-label="Close city plan">Close ×</button></header>
+        <div class="atlas-body"><canvas id="survey" aria-label="District parcels, roads, riverside paths, bridges and rail stations" role="img"></canvas>
+          <aside><nav id="atlas-key" aria-label="Inspect district"></nav>
+          <p id="atlas-detail"></p><div class="atlas-actions"><button id="atlas-all" type="button">Whole city</button><button id="atlas-fly" type="button">Fly here ↗</button></div></aside></div>
+        <footer><span style="--ink:#ffc277">Expressway / ramp</span><span style="--ink:#ded5b9">Arterial</span><span style="--ink:#afafa2">Collector</span><span style="--ink:#8a9890">Local / alley</span><span style="--ink:#a8dec0">Walk / deck</span><span style="--ink:#ef95b8">Skytrain</span></footer>
+      </dialog>
       <div class="touch-controls" id="touch" aria-label="Touch flight controls" hidden>
         <div><button type="button" data-input="left" aria-label="Steer left">←</button><button type="button" data-input="right" aria-label="Steer right">→</button></div>
         <div><button type="button" data-input="rise" aria-label="Climb">▲</button><button type="button" data-input="sink" aria-label="Descend">▼</button></div>
