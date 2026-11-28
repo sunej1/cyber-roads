@@ -10,13 +10,15 @@ Meridian should feel visually impressive, atmospheric, and grounded in cyberpunk
 
 ## Current milestone and review gate
 
-1. The dedicated urban-planning thread develops the replacement map. Plan district locations on land first, then build the complete street, transit, pedestrian, and waterfront infrastructure. Publish this version with **no buildings** to the existing GitHub Pages game so the owner can fly and inspect it.
+1. Design the districts individually as the building blocks of an infinite, procedurally generated Meridian. Plan how neighboring districts connect and blend. The dedicated urban-planning thread develops the map and its infrastructure. Publish the **building-free** version to the existing GitHub Pages game for the owner's flight review.
 2. **Wait for the owner's next prompt** before developing building assets. Rebuild them one district at a time.
 
 ## Geography and street planning
 
-- Keep both land and water. Run a river through the city and give it a specific Riverfront Commercial district. Water must look like water from the hovercar. The waterfront should read as a believable shore where people live, trade, travel, or work.
-- Give every district access to the full hierarchy of elevated expressways, arterial roads, collectors, local streets, and alleyways. Vary the amount of infrastructure with the district's means and use. Industrial areas and the Slums get a leaner network. Wealthier districts get skybridges, skytrains, and pedestrian decks. The planner may choose how to distribute individual connections and amenities.
+- Keep both land and water. Include broad expanses of sheltered harbor water on the scale the owner associates with Hong Kong, and narrow rivers only a few meters across. Give Riverfront Commercial a recognizable river frontage and Docklands a working harbor. Water and its banks should read clearly from the hovercar.
+- Give every piece of infrastructure an identifiable purpose. Placement should follow who or what needs access, the destinations being connected, and the geography. Use curves in streets, waterfronts, and routes where the terrain or the journey calls for them.
+- Plan passenger transit around the strongest boarding and alighting demand. Routes must turn smoothly, with no right-angle corners. The owner favors a monorail or hovering system over conventional rails. The exact guideway design is open.
+- Give every district access to the full hierarchy of elevated expressways, arterial roads, collectors, local streets, and alleyways. Vary infrastructure investment with the district's means and use. Industrial areas and the Slums get a leaner network. Wealthier districts can support skybridges, pedestrian decks, and more elaborate stations. Locate passenger service according to travel demand across districts.
 - Give districts distinct street patterns. The Slums should feel organically built over time. Corporate streets should have a deliberate, rigid plan, such as a grid or radial layout. The planner chooses the appropriate forms for other districts.
 - Blend neighboring districts through their streets, public spaces, and infrastructure. Keep wealthy and poor districts geographically separated, especially Upper-class Residential and the Slums.
 - Design blocks for dense, connected frontages. Buildings should meet the street and each other in plausible ways. Give space between them a recognizable use. Preserve space for access and for the player to explore.
