@@ -215,3 +215,54 @@ test('rounded boundaries match their neighbor, reconnect local streets and prote
   }
   assert.ok(contacts>0);
 });
+
+test('the elevated study follows two distinct rail corridors across one bridge-led expressway',()=>{
+  const makeTransit=runInNewContext(readFileSync(new URL('../design/elevated-study.js',import.meta.url),'utf8')+';meridianTransitStudy');
+  const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  function gap(p,a,b){
+    const dx=b[0]-a[0],dy=b[1]-a[1];
+    const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy)));
+    return distance(p,[a[0]+t*dx,a[1]+t*dy]);
+  }
+  for(const smoothing of [false,true]){
+    const plan=factory(72,smoothing);
+    const {rails,stations,highway,bridge,ramps,crossings,pylons,reservations}=makeTransit(plan);
+    const water=plan.water.region(-8,-9,11,9),rivers=water.water.filter(z=>z.kind==='river');
+    assert.equal(rails.length,2);
+    assert.equal(crossings.length,2);
+    assert.equal(ramps.length,4);
+    assert.ok(water.bridges.some(b=>distance(b.a,bridge.a)<1e-8 && distance(b.b,bridge.b)<1e-8));
+    const span=highway.points.findIndex(p=>distance(p,bridge.a)<1e-8);
+    assert.ok(span>0 && distance(highway.points[span+1],bridge.b)<1e-8);
+    for(const [index,line] of [...rails,highway].entries()){
+      line.points.slice(1).forEach((b,i)=>{
+        if(line===highway && i===span)return;
+        const a=line.points[i],length=distance(a,b);
+        let dry=0;
+        plan.water.drySegments(a,b,rivers,false,(u,v)=>dry+=distance(u,v));
+        assert.ok(near(dry,length),'unexpected river crossing');
+        if(index<2 && i>0){
+          const p=line.points[i-1],det=Math.abs((a[0]-p[0])*(b[1]-p[1])-(a[1]-p[1])*(b[0]-p[0]));
+          if(det>1e-12)assert.ok(distance(p,a)*length*distance(p,b)/(2*det)>=.3-1e-7,'tight rail curve');
+        }
+      });
+      if(index<2)assert.equal(crossings.filter(c=>line.points.slice(1).some((b,i)=>gap(c.p,line.points[i],b)<1e-7)).length,1);
+    }
+    for(const {p,clearance} of crossings){
+      assert.equal(clearance,15);
+      const cuts=reservations(p[0],p[1],p[0],p[1]);
+      const d=.0001,plot={kind:'lot',points:[[-d,-d],[d,-d],[d,d],[-d,d]]};
+      assert.equal(plan.water.dryPlots([plot],p,cuts).length,0);
+    }
+    assert.ok(stations.length>4 && pylons.length>50);
+    for(const p of stations.concat(pylons))assert.equal(plan.water.wet(...p),null);
+    for(const p of pylons)for(const l of [highway,...ramps])
+      assert.ok(l.points.slice(1).every((b,i)=>gap(p,l.points[i],b)>(l.width/2+3)/640));
+    for(const [i,r] of ramps.entries()){
+      assert.ok(distance(r.points[0],highway.points[i<2?0:highway.points.length-1])<1e-8);
+      assert.ok((r.height-r.endHeight)/(640*r.length)<.07);
+      const p=r.points.at(-1),x=Math.floor(p[0]),y=Math.floor(p[1]),local=[p[0]-x,p[1]-y];
+      assert.ok(plan.groundChunk(x,y).some(s=>s.kind==='arterial' && gap(local,s.a,s.b)<1e-7),'ramp foot misses ground street');
+    }
+  }
+});

@@ -78,12 +78,13 @@ function arterialBoundaries(rawCell) {
     return {points,minX:Math.min(...xs),maxX:Math.max(...xs),minY:Math.min(...ys),maxY:Math.max(...ys)};
   }
   return cell=>{
-    const home=[cell.i,cell.j],edges=cell.edges,segments=[];
+    const home=[cell.i,cell.j],edges=cell.edges,segments=[],borders=[];
     const corners=edges.map((e,i)=>paths(junction([home,e.neighbor,edges[(i+edges.length-1)%edges.length].neighbor])));
     const local=p=>[p[0]-cell.center[0],p[1]-cell.center[1]];
     edges.forEach((e,i)=>{
       const pair=(e.owner?[home,e.neighbor]:[e.neighbor,home]).join('/');
       const line=corners[i].get(pair).concat(corners[(i+1)%edges.length].get(pair).slice().reverse()).map(local);
+      borders.push({points:line,neighbor:e.neighbor,owner:e.owner});
       for(let j=1;j<line.length;j++)if(distance(line[j-1],line[j])>1e-10)segments.push({p:line[j-1],q:line[j],owner:e.owner});
     });
     const ring=segments.map(e=>e.p), hull=ring.slice(),pockets=[];
@@ -105,6 +106,6 @@ function arterialBoundaries(rawCell) {
       const corner=(v,along,across)=>[v[0]+w*(along*dx-across*dy),v[1]+w*(along*dy+across*dx)];
       parcelCuts.push(zone([corner(p,-1,-1),corner(q,1,-1),corner(q,1,1),corner(p,-1,1)]));
     }
-    return {ring,segments,hull,hullEdges,pockets,parcelCuts};
+    return {ring,segments,borders,hull,hullEdges,pockets,parcelCuts};
   };
 }

@@ -5,15 +5,15 @@
 </style>
 <h2>Meridian · road plan</h2><figure>
 <canvas tabindex="0" aria-label="Scrollable map of Meridian's districts and roads. Drag or use arrow keys to pan."></canvas>
-<div class="bar"><label>Inspect <select id="district"></select></label><button id="home">Center view</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><label><input type="checkbox" id="smooth" checked> Smooth arterials</label><label><input type="checkbox" id="elevated" checked> Elevated roads</label><label><input type="checkbox" id="lots" checked> Lot plan</label></div>
+<div class="bar"><label>Inspect <select id="district"></select></label><button id="home">Center view</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><label><input type="checkbox" id="smooth" checked> Smooth arterials</label><label>Elevated layout <select id="elevated"><option value="transit">Skytrain &amp; expressway</option><option value="previous">Previous expressways</option><option value="off">Ground only</option></select></label><label><input type="checkbox" id="lots" checked> Lot plan</label></div>
 <figcaption><strong>Map key</strong><ul class="key">
-<li><i style="--ink:#247b92;--width:8px"></i>River / harbor</li><li><i style="--ink:#57b5ba;--width:4px"></i>Canal</li><li><i style="--ink:#fff0bf;--width:5px"></i>Bridge</li><li><i style="--ink:#6ee3d2;--width:4px"></i>Quay / promenade</li><li><i style="--ink:#f29665;--width:6px"></i>Elevated expressway</li><li><i style="--ink:#d8977a;--width:2px"></i>Access ramp</li><li><i style="--ink:#f4d08c;--width:5px"></i>Boundary arterial</li>
+<li><i style="--ink:#9ce8a0;--width:4px"></i>Skytrain · squares mark stations</li><li><i style="--ink:#247b92;--width:8px"></i>River / harbor</li><li><i style="--ink:#57b5ba;--width:4px"></i>Canal</li><li><i style="--ink:#fff0bf;--width:5px"></i>Bridge</li><li><i style="--ink:#6ee3d2;--width:4px"></i>Quay / promenade</li><li><i style="--ink:#f29665;--width:6px"></i>Elevated expressway</li><li><i style="--ink:#d8977a;--width:2px"></i>Access ramp</li><li><i style="--ink:#f4d08c;--width:5px"></i>Boundary arterial</li>
 <li><i style="--ink:#9dc5d4;--width:3px"></i>Collector / spine</li><li><i style="--ink:#b3bbb2;--width:2px"></i>Local street</li>
 <li><i style="--ink:#8c968c;--width:1px"></i>Service alley</li><li><i style="--ink:#d9a0d1;--width:2px"></i>Pedestrian passage</li><li><i style="--ink:#99a791;--width:5px"></i>Lots / slab sites</li><li><i style="--ink:#bfa483;--width:7px"></i>Plaza / hub</li><li><i style="--ink:#79a779;--width:7px"></i>Courtyard park</li></ul>
-<p>At the arterial dogleg, toggle Smooth arterials to compare the same junction. Inspect also includes district and waterfront views. Roads and the selected canal use a minimum display width for legibility.</p></figcaption></figure>
-<script src="waterways.js"></script><script src="district-layouts.js"></script><script src="arterial-boundaries.js"></script><script src="voronoi-roads.js"></script>
+<p>The two skytrain lines cross above the expressway. Choose Stacked crossing for deck clearance, or a ramp hub to see the connections to ground streets.</p></figcaption></figure>
+<script src="waterways.js"></script><script src="district-layouts.js"></script><script src="arterial-boundaries.js"></script><script src="voronoi-roads.js"></script><script src="elevated-study.js"></script>
 <script>
-let plan=meridianRoadPlan(72);
+let plan=meridianRoadPlan(72), transit=meridianTransitStudy(plan);
 const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
 const cells=new Map(), chunks=new Map(), colors=['#3a4448','#45433e','#35434d','#44463a','#42464b','#454740','#3b4944','#473e49','#374748','#3e4247','#414843'];
 const getCell=(i,j)=>{
@@ -23,7 +23,7 @@ const getCell=(i,j)=>{
 };
 const selector=document.querySelector('#district');
 function group(label){const g=document.createElement('optgroup');g.label=label;selector.append(g);return g;}
-const roads=group('Roads');roads.append(new Option('Arterial dogleg','dogleg'));
+const roads=group('Roads');roads.append(new Option('Bridge and skytrain lines','transit'),new Option('Stacked crossing','stack'),new Option('West ramp hub','west-hub'),new Option('East ramp hub','east-hub'),new Option('Arterial dogleg','dogleg'));
 const districts=group('Districts');
 plan.names.forEach((name,index)=>districts.append(new Option(index===10?name+' · river':name,index)));
 districts.append(new Option('Riverfront Commercial · canal','canal-frontage'));
@@ -38,7 +38,7 @@ function waterView(name){
 // Seed 72 has a 98 m dogleg on this shared district edge.
 const exampleCell=getCell(-2,-1), exampleEdge=exampleCell.edges.find(e=>e.neighbor[0]===-1 && e.neighbor[1]===0);
 const dogleg=exampleCell.center.map((v,i)=>v+(exampleEdge.p[i]+exampleEdge.q[i])/2);
-selector.value='dogleg';
+selector.value='transit';
 const visits=new Map();
 function destination(type){
   const commercial=type===10 || type==='canal-frontage',wanted=commercial?10:type;
@@ -58,7 +58,15 @@ function destination(type){
   }
   return visits.get(type)??[0,0];
 }
-let center=[...dogleg], zoom=1.7, scale=1, pending=false;
+function overview(){
+  const a=transit.bridge.a,b=transit.crossings.at(-1).p;
+  return [(a[0]+b[0])/2,(a[1]+b[1])/2];
+}
+function overviewZoom(){
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  return Math.min(w/6.6,h/4.5)/Math.min(w/2.35,h/1.85);
+}
+let center=overview(), zoom=overviewZoom(), scale=1, pending=false;
 const ink={collector:'#9dc5d4',spine:'#abcfe0',boulevard:'#abcfe0',local:'#b3bbb2',alley:'#8c968c',passage:'#d9a0d1',
   arterial:'#f4d08c',quay:'#6ee3d2',promenade:'#6ee3d2',bridge:'#fff0bf'};
 const widths={alley:.004,passage:.004,local:.006,collector:.011,spine:.025,boulevard:.021,arterial:.021,quay:.021,promenade:.012,bridge:.016};
@@ -83,13 +91,17 @@ function draw(){
     visible.push(c);
     ctx.beginPath();bounds.forEach(([u,v],k)=>k?ctx.lineTo(u,v):ctx.moveTo(u,v));ctx.closePath();ctx.fillStyle=colors[c.type];ctx.fill();
   }
+  const elevated=document.querySelector('#elevated').value;
   if(document.querySelector('#lots').checked){
     for(const c of visible){
-      if(!c.dryPlots){
+      const plotKey=elevated==='transit'?'transitPlots':'dryPlots';
+      if(!c[plotKey]){
         const radius=Math.max(...(c.shape?.ring??c.polygon).map(p=>Math.hypot(...p))),[u,v]=c.center;
-        c.dryPlots=plan.water.dryPlots(plan.layout(c).plots,c.center,plan.reserves(c,plan.water.region(u-radius,v-radius,u+radius,v+radius)));
+        const bounds=[u-radius,v-radius,u+radius,v+radius];
+        const cuts=plan.reserves(c,plan.water.region(...bounds));
+        c[plotKey]=plan.water.dryPlots(plan.layout(c).plots,c.center,elevated==='transit'?cuts.concat(transit.reservations(...bounds)):cuts);
       }
-      for(const p of c.dryPlots){
+      for(const p of c[plotKey]){
         ctx.fillStyle=plotInk[p.kind];polygon(p.points);
         if(p.kind==='lot'){ctx.strokeStyle='#394443';ctx.lineWidth=.55;ctx.stroke();}
       }
@@ -133,7 +145,7 @@ function draw(){
     ctx.strokeStyle=ink[kind];ctx.lineWidth=Math.max(kind==='bridge'?2.4:.65,scale*item.width);
     ctx.stroke(item.path);
   }
-  if(document.querySelector('#elevated').checked){
+  if(elevated==='previous'){
     const ramps=[];
     ctx.beginPath();
     for(let i=Math.floor(left/4)-2;i<=Math.ceil(right/4)+1;i++)for(let j=Math.floor(top/4)-2;j<=Math.ceil(bottom/4)+1;j++)for(const axis of [0,1]){
@@ -149,15 +161,39 @@ function draw(){
     }
     ctx.lineWidth=Math.max(1.4,.008*scale);ctx.strokeStyle='#d8977a';ctx.stroke();
   }
+  if(elevated==='transit'){
+    function stroke(line,color,width){
+      ctx.beginPath();line.points.forEach(([u,v],i)=>i?ctx.lineTo(x(u),y(v)):ctx.moveTo(x(u),y(v)));
+      ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();
+    }
+    for(const line of [...transit.ramps,transit.highway,...transit.rails]){
+      const rail=line.kind==='skytrain',ramp=line.kind==='ramp';
+      const width=Math.max(ramp?1.5:rail?3.5:4.5,scale*line.width/640);
+      stroke(line,'#222e35',width+2.4);stroke(line,rail?'#9ce8a0':ramp?'#dfaa85':'#f29665',width);
+      if(rail){
+        ctx.setLineDash([3,5]);stroke(line,'#275844',1.2);ctx.setLineDash([]);
+      }
+    }
+    if(scale>170){
+      ctx.fillStyle='#477257';
+      for(const [u,v] of transit.pylons)ctx.fillRect(x(u)-1.1,y(v)-1.1,2.2,2.2);
+    }
+    for(const [u,v] of transit.stations){
+      ctx.fillStyle='#18392e';ctx.fillRect(x(u)-4.5,y(v)-4.5,9,9);
+      ctx.fillStyle='#d8ffda';ctx.fillRect(x(u)-2.5,y(v)-2.5,5,5);
+    }
+  }
   ctx.font='600 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
-  const labels=[];
+  const labels=[],namedDistricts=new Set();
   for(const c of visible){
-    if(!c.focus)continue;
+    if(!c.focus || (selector.value==='transit' && namedDistricts.has(c.type)))continue;
+    if(elevated==='transit' && ['transit','stack','west-hub','east-hub'].includes(selector.value) &&
+      [transit.highway,...transit.rails].some(line=>line.points.some(p=>Math.abs(x(p[0])-x(c.focus[0]))<78 && Math.abs(y(p[1])-y(c.focus[1]))<28)))continue;
     const u=x(c.focus[0]),v=y(c.focus[1]),ww=ctx.measureText(c.name).width+12;
     if(inspectingCanal && u+ww/2>Math.min(mouthX,endX)-40 && u-ww/2<Math.max(mouthX,endX)+40
       && v>Math.min(mouthY,endY)-14 && v<Math.max(mouthY,endY)+35)continue;
-    if(u<ww/2||u>w-ww/2||v<12||v>h-12||labels.some(l=>Math.abs(l.v-v)<22 && Math.abs(l.u-u)<(ww+l.ww)/2+2))continue;
-    ctx.fillStyle='#203033e8';ctx.fillRect(u-ww/2,v-10,ww,20);ctx.fillStyle='#fff6df';ctx.fillText(c.name,u,v);labels.push({u,v,ww});
+    if(u<ww/2||u>w-ww/2||v<12||v>h-12||(u-ww/2<70 && v>h-38)||labels.some(l=>Math.abs(l.v-v)<22 && Math.abs(l.u-u)<(ww+l.ww)/2+2))continue;
+    ctx.fillStyle='#203033e8';ctx.fillRect(u-ww/2,v-10,ww,20);ctx.fillStyle='#fff6df';ctx.fillText(c.name,u,v);labels.push({u,v,ww});namedDistricts.add(c.type);
   }
   if(inspectingCanal){
     for(const [p,name] of [[exampleCanal.mouth,'Canal mouth'],[exampleCanal.tip,'Inland end']]){
@@ -167,22 +203,32 @@ function draw(){
       ctx.fillStyle='#f5fbf4';ctx.fillText(name,u,v+16);
     }
   }
+  if(elevated==='transit' && selector.value==='stack'){
+    const crossing=transit.crossings[0],u=x(crossing.p[0]),v=y(crossing.p[1]);
+    const label='Skytrain over expressway · '+crossing.clearance+' m clear';
+    const width=ctx.measureText(label).width+12;
+    ctx.fillStyle='#19342e';ctx.fillRect(u-width/2,v-31,width,20);
+    ctx.fillStyle='#e5ffe8';ctx.fillText(label,u,v-21);
+  }
   const bar=scale*100/640;
   ctx.fillStyle='#192c30';ctx.fillRect(8,h-27,bar+12,22);
   ctx.fillStyle='#fff6df';ctx.fillRect(14,h-10,bar,2);ctx.textAlign='left';ctx.font='10px system-ui';ctx.fillText('100 m',14,h-18);
 }
 function redraw(){if(!pending){pending=true;requestAnimationFrame(draw);}}
-function setZoom(value){zoom=Math.max(.44,Math.min(2.6,value));document.querySelector('#out').disabled=zoom===.44;document.querySelector('#in').disabled=zoom===2.6;redraw();}
+function setZoom(value){zoom=Math.max(.25,Math.min(2.6,value));document.querySelector('#out').disabled=zoom===.25;document.querySelector('#in').disabled=zoom===2.6;redraw();}
 document.querySelector('#in').onclick=()=>setZoom(zoom*1.4);document.querySelector('#out').onclick=()=>setZoom(zoom/1.4);
 function visit(){
   const choice=selector.value;
-  if(choice==='dogleg'){center=[...dogleg];setZoom(1.7);}
+  if(choice==='transit'){center=overview();setZoom(overviewZoom());}
+  else if(choice==='stack'){center=[...transit.crossings[0].p];setZoom(1.65);}
+  else if(choice==='west-hub' || choice==='east-hub'){center=[...transit.ramps[choice==='west-hub'?0:2].points[0]];setZoom(1.5);}
+  else if(choice==='dogleg'){center=[...dogleg];setZoom(1.7);}
   else if(choice==='canal'||choice==='harbor'){center=waterView(choice);setZoom(choice==='harbor'?.67:.75);}
   else {center=[...destination(choice==='canal-frontage'?choice:Number(choice))];setZoom(1);}
 }
 selector.onchange=visit;document.querySelector('#home').onclick=visit;
 document.querySelector('#smooth').onchange=e=>{
-  plan=meridianRoadPlan(72,e.target.checked);cells.clear();chunks.clear();redraw();
+  plan=meridianRoadPlan(72,e.target.checked);transit=meridianTransitStudy(plan);cells.clear();chunks.clear();redraw();
 };
 document.querySelector('#lots').onchange=redraw;
 document.querySelector('#elevated').onchange=redraw;
