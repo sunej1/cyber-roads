@@ -22,7 +22,7 @@ export function randomFor(seed) {
 const trial = new Vector3();
 const damp = MathUtils.damp;
 
-export function steerFlight(flight, input, dt, floor, buildings) {
+export function steerFlight(flight, input, dt, floor, buildings, blocked) {
   const steer = Number(input.has('right')) - Number(input.has('left'));
   const vertical = Number(input.has('rise')) - Number(input.has('sink'));
   const accelerating = input.has('throttle');
@@ -41,7 +41,7 @@ export function steerFlight(flight, input, dt, floor, buildings) {
     flight.position.z - Math.cos(flight.yaw) * flight.speed * dt,
   );
   // shortcut: Tower bounds cover the full footprint and roof slab; rooftop obstacle flying would need individual mast and crown bounds.
-  if (buildings?.some(building => intersectsBuilding(trial, building, 5))) {
+  if ((!trial.equals(flight.position) && blocked?.(trial)) || buildings?.some(building => intersectsBuilding(trial, building, 5))) {
     flight.speed = 0;
     flight.lift = 0;
     flight.warning = 2.2;

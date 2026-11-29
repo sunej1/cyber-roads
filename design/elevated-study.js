@@ -179,11 +179,11 @@ function meridianTransitStudy(plan) {
       }
       const rail=track('skytrain',points,38,20);
       rail.id=strip+'/'+row+'/'+rails.length;
-      rails.push(rail);
+      rail.stops=[];rails.push(rail);
 
       for(let s=rails.length===1 ? .85 : 1.85;s<rail.length-.5;s+=2.3){
         const p=at(rail,s);
-        if(!water.wet(...p))stations.push(p);
+        if(!water.wet(...p)){stations.push(p);rail.stops.push(s);}
       }
     }
     // Use an existing bridge on the west river. Run to inland arterial junctions on both sides.
@@ -243,7 +243,7 @@ function meridianTransitStudy(plan) {
         }
       }
       const highway=track('expressway',[...approaches[0].reverse(),...approaches[1]],20,22);
-      highway.id=strip+'/'+row;
+      highway.id=strip+'/'+row;highway.bridge=bridge;
       return {highway,ramps,bridge};
     }
     let road;

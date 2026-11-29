@@ -5,10 +5,10 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RayLightingPass } from './ray-lighting.js';
 import { installSkyProbe } from './surface-materials.js';
-import { createEstuary } from './estuary-scene.js';
-import { districts, districtAt } from './estuary-plan.js';
-import { drawPlan, installAtlas } from './estuary-map.js';
-import { advanceFlight, nearestStation, newFlight, surveyFlight } from './estuary-flight.js';
+import { createRegionalCity } from './regional-scene.js';
+import { districtAt, plan, unit } from './regional-plan.js';
+import { navigation, installAtlas } from './regional-map.js';
+import { advanceFlight, nearestStation, newFlight, surveyFlight } from './regional-flight.js';
 import { createCraft } from './craft.js';
 import './style.css';
 
@@ -29,12 +29,7 @@ const restartButton = element('restart');
 const recoverButton = element('recover');
 const modeButton = element('mode');
 const map = element('map');
-const mapContext = map.getContext('2d');
-const mapBase = document.createElement('canvas');
-const guideMap = document.createElement('canvas');
-mapBase.width = guideMap.width = map.width;
-mapBase.height = guideMap.height = map.height;
-let mapProjection;
+const drawNavigation=navigation(map);
 
 const keyMap = new Map(Object.entries({
   KeyW: 'throttle', ArrowUp: 'throttle', KeyS: 'brake', ArrowDown: 'brake',
@@ -88,7 +83,7 @@ function setStatus(value) {
   exploreButton.firstElementChild.textContent = paused
     ? (guided ? 'Resume guided flight' : 'Resume free flight') : 'Explore Meridian';
   element('launch-title').innerHTML = paused ? 'FLIGHT<span> PAUSED</span>' : 'CYBER<span> ROADS</span>';
-  element('menu-copy').textContent = paused ? 'Resume from your current position or restart above the Docklands berths.' : 'Depart from Docklands and follow the Meridian River inland.';
+  element('menu-copy').textContent = paused ? 'Resume from here or restart above the river crossing.' : 'Follow the elevated expressway across the river, or turn inland along a skytrain line.';
   element('state').textContent = paused ? 'Flight paused' : flying ? (guided ? 'Guided flight' : 'Free flight') : 'System ready';
   element('map-title').textContent = guided ? 'Flight route' : 'Navigation';
   modeButton.lastChild.textContent = guided ? ' Take control' : ' Join guided flight';
@@ -152,13 +147,14 @@ const openAtlas=installAtlas(atlasButton,()=>{
   flight=surveyFlight(district);
   noseCamera=false; snapCamera=true;
   startFlight(false);
-});
+},()=>flight.position);
 element('atlas-menu').onclick=openAtlas;
 restartButton.addEventListener('click', () => startFlight(guided, true));
 cameraButton.addEventListener('click', changeCamera);
 pauseButton.addEventListener('click', () => setStatus('paused'));
 recoverButton.addEventListener('click', () => {
-  recoverToLane();
+  flight.position.y=Math.max(flight.position.y,95);flight.speed=flight.lift=flight.pitch=flight.bank=0;
+  snapCamera=true;
   canvas.focus({ preventScroll: true });
 });
 modeButton.addEventListener('click', () => startFlight(!guided));
@@ -220,23 +216,16 @@ function updateHud() {
   if (district!==displayedDistrict || !element('sector').dataset.ready) {
     displayedDistrict=district;
     element('sector').dataset.ready='true';
-    const name=district?.name??'Meridian watershed';
+    const name=district?.name??(plan.water.wet(position.x/unit,position.z/unit)==='canal'?'Meridian Canal':'Meridian River');
     element('map-sector').textContent=element('sector').textContent=name;
-    element('sector-description').textContent=district?.style??'River and coastal airspace';
-    landmarkText.hidden=!district;
-    landmarkText.textContent=district?.place??'';
+    element('sector-description').textContent=district?.frontageKind?district.frontageKind+' frontage':district?'Inland district':'Open water';
+    landmarkText.hidden=true;
   }
   element('map-detail').textContent=guided?'District circuit':'City map';
   element('speed').textContent=String(Math.round(flight.speed*3.6)).padStart(3,'0');
   element('altitude').textContent=String(Math.round(position.y)).padStart(3,'0');
-  mapContext.drawImage(guided?guideMap:mapBase,0,0);
-  mapContext.save();
-  mapContext.translate(mapProjection.X(position.x),mapProjection.Z(position.z));
-  mapContext.rotate(flight.yaw);
-  mapContext.beginPath();
-  mapContext.moveTo(0,-8);mapContext.lineTo(5,6);mapContext.lineTo(0,3);mapContext.lineTo(-5,6);
-  mapContext.closePath();mapContext.fillStyle='#fff9e8';mapContext.fill();
-  mapContext.lineWidth=1.8;mapContext.strokeStyle='#132126';mapContext.stroke();mapContext.restore();
+  element('warning').hidden=!(flight.warning>0);
+  drawNavigation(flight,guided);
 }
 
 function resize() {
@@ -304,11 +293,14 @@ function frame(now) {
     for (const input of fingers.values()) inputs.add(input);
     accumulator += dt;
     while (accumulator >= pace) {
-      advanceFlight(flight, inputs, guided, pace);
+      advanceFlight(flight, inputs, guided, pace,city.blocked);
       accumulator -= pace;
     }
   }
+  const ox=origin.x,oz=origin.z;
   city(time,flight.position);
+  camera.position.x+=ox-origin.x;camera.position.z+=oz-origin.z;
+  target.x+=ox-origin.x;target.z+=oz-origin.z;
   if (now >= nextHud) {
     nextHud = now + 90;
     updateHud();
@@ -339,9 +331,7 @@ function boot() {
     scene.add(fill, rim, front);
     const hdr=renderer.extensions.has('EXT_color_buffer_float');
     if (hdr) installSkyProbe(renderer,scene);
-    city = createEstuary(scene);
-    mapProjection=drawPlan(mapBase);
-    drawPlan(guideMap,null,true);
+    city = createRegionalCity(scene,origin);
     craft = createCraft(scene);
 
 
