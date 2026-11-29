@@ -1,0 +1,97 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meridian road plan</title>
+<style>
+:root{font:15px var(--font-sans,system-ui);color:var(--foreground,#25332e)}body,figure{margin:0}h2{font-size:1.1rem;margin:0 0 .6rem}canvas{width:100%;height:400px;display:block;background:#19262b;border-radius:9px;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}button{background:var(--secondary,#e2e6df);color:inherit;border:1px solid var(--border,#8b9d96);padding:.35rem .7rem;border-radius:5px;font:inherit;cursor:pointer}button:disabled{opacity:.45}.bar,.key{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}.bar{margin:.6rem 0}.key{gap:.4rem 1rem;list-style:none;padding:0;margin:.6rem 0}.key li{display:flex;align-items:center;gap:.35rem;font-size:.88rem}.key i{width:23px;background:var(--ink);height:var(--width);border-radius:2px}figcaption p{margin:.3rem 0;font-size:.88rem;line-height:1.4}@media(max-width:430px){canvas{height:340px}}
+</style>
+<h2>Meridian · road plan</h2><figure>
+<canvas tabindex="0" aria-label="Scrollable map of Meridian's districts and roads. Drag or use arrow keys to pan."></canvas>
+<div class="bar"><button id="home">Upper-class Residential</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><label><input type="checkbox" id="elevated" checked> Elevated roads</label></div>
+<figcaption><strong>Map key</strong><ul class="key">
+<li><i style="--ink:#f29665;--width:6px"></i>Elevated expressway</li><li><i style="--ink:#d8977a;--width:2px"></i>Access ramp</li><li><i style="--ink:#f4d08c;--width:5px"></i>Boundary arterial</li>
+<li><i style="--ink:#9dc5d4;--width:3px"></i>Collector</li><li><i style="--ink:#b3bbb2;--width:2px"></i>Local street</li>
+<li><i style="--ink:#8c968c;--width:1px"></i>Service alley</li></ul>
+<p>Drag to follow the gold arterials between districts. The orange expressways run between regional centers on a separate level. Road widths are exaggerated for legibility.</p></figcaption></figure>
+<script src="voronoi-roads.js"></script>
+<script>
+const plan=meridianRoadPlan(72), canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+const cells=new Map(), chunks=new Map(), colors=['#3a4448','#45433e','#35434d','#44463a','#42464b','#454740','#3b4944','#473e49','#374748','#3e4247','#414843'];
+const getCell=(i,j)=>{
+  const key=i+','+j;
+  if(!cells.has(key)) cells.set(key,plan.district(i,j));
+  return cells.get(key);
+};
+const nearby=[];
+for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){const c=getCell(i,j);if(c.type===6)nearby.push(c);}
+const home=nearby.sort((a,b)=>Math.hypot(...a.center)-Math.hypot(...b.center))[0].center;
+let center=[...home], zoom=1, scale=1, pending=false;
+const ink={collector:'#9dc5d4',local:'#b3bbb2',alley:'#8c968c'};
+function draw(){
+  pending=false;
+  const w=canvas.clientWidth,h=canvas.clientHeight,ratio=Math.min(devicePixelRatio,2);
+  if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);}
+  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.fillStyle='#19262b';ctx.fillRect(0,0,w,h);
+  scale=Math.min(w/2.35,h/1.85)*zoom;
+  const x=p=>(p-center[0])*scale+w/2,y=p=>(p-center[1])*scale+h/2;
+  const left=Math.floor(center[0]-w/(2*scale)),right=Math.ceil(center[0]+w/(2*scale));
+  const top=Math.floor(center[1]-h/(2*scale)),bottom=Math.ceil(center[1]+h/(2*scale));
+  const visible=[],keep=new Set();
+  for(let i=left-2;i<=right+2;i++)for(let j=top-2;j<=bottom+2;j++){
+    const c=getCell(i,j);keep.add(i+','+j);
+    const bounds=c.polygon.map(([u,v])=>[x(c.center[0]+u),y(c.center[1]+v)]);
+    if(bounds.every(p=>p[0]<-8)||bounds.every(p=>p[0]>w+8)||bounds.every(p=>p[1]<-8)||bounds.every(p=>p[1]>h+8))continue;
+    visible.push(c);
+    ctx.beginPath();bounds.forEach(([u,v],k)=>k?ctx.lineTo(u,v):ctx.moveTo(u,v));ctx.closePath();ctx.fillStyle=colors[c.type];ctx.fill();
+  }
+  for(const k of cells.keys())if(!keep.has(k))cells.delete(k);
+  const loaded=[], chunkKeys=new Set();
+  for(let i=left;i<right;i++)for(let j=top;j<bottom;j++){
+    const key=i+','+j;chunkKeys.add(key);
+    if(!chunks.has(key)) chunks.set(key,plan.groundChunk(i,j,getCell));
+    loaded.push([i,j,chunks.get(key)]);
+  }
+  for(const key of chunks.keys())if(!chunkKeys.has(key))chunks.delete(key);
+  ctx.lineCap='round';
+  for(const kind of ['alley','local','collector','arterial']){
+    ctx.beginPath();
+    for(const [i,j,roads] of loaded)for(const s of roads)if(s.kind===kind){
+      ctx.moveTo(x(i+s.a[0]),y(j+s.a[1]));ctx.lineTo(x(i+s.b[0]),y(j+s.b[1]));
+    }
+    ctx.strokeStyle=kind==='arterial'?'#f4d08c':ink[kind];
+    ctx.lineWidth=Math.max(kind==='arterial'?2.3:.52,scale*({alley:.004,local:.006,collector:.011,arterial:.021}[kind]));ctx.stroke();
+  }
+  if(document.querySelector('#elevated').checked){
+    const ramps=[];
+    ctx.beginPath();
+    for(let i=Math.floor(left/4)-2;i<=Math.ceil(right/4)+1;i++)for(let j=Math.floor(top/4)-2;j<=Math.ceil(bottom/4)+1;j++)for(const axis of [0,1]){
+      if(axis===1 && i%3!==0)continue;
+      const [a,b,c,d]=plan.expressway(i,j,axis);
+      if(x(a[0])>-2*scale && x(a[0])<w+2*scale && y(a[1])>-2*scale && y(a[1])<h+2*scale) ramps.push(...plan.ramps(i,j,axis));
+      ctx.moveTo(x(a[0]),y(a[1]));ctx.bezierCurveTo(x(b[0]),y(b[1]),x(c[0]),y(c[1]),x(d[0]),y(d[1]));
+    }
+    ctx.lineWidth=Math.max(5,scale*.034);ctx.strokeStyle='#2b302f';ctx.stroke();
+    ctx.lineWidth=Math.max(2.5,scale*.017);ctx.strokeStyle='#f29665';ctx.stroke();
+    ctx.beginPath();for(const [a,b,c,d] of ramps){
+      ctx.moveTo(x(a[0]),y(a[1]));ctx.bezierCurveTo(x(b[0]),y(b[1]),x(c[0]),y(c[1]),x(d[0]),y(d[1]));
+    }
+    ctx.lineWidth=Math.max(1.4,.008*scale);ctx.strokeStyle='#d8977a';ctx.stroke();
+  }
+  ctx.font='600 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  const labels=[];
+  for(const c of visible){
+    const u=x(c.center[0]),v=y(c.center[1]),ww=ctx.measureText(c.name).width+12;
+    if(u<ww/2||u>w-ww/2||v<12||v>h-12||labels.some(l=>Math.abs(l.v-v)<22 && Math.abs(l.u-u)<(ww+l.ww)/2+2))continue;
+    ctx.fillStyle='#203033e8';ctx.fillRect(u-ww/2,v-10,ww,20);ctx.fillStyle='#fff6df';ctx.fillText(c.name,u,v);labels.push({u,v,ww});
+  }
+}
+function redraw(){if(!pending){pending=true;requestAnimationFrame(draw);}}
+function setZoom(value){zoom=Math.max(.44,Math.min(2.6,value));document.querySelector('#out').disabled=zoom===.44;document.querySelector('#in').disabled=zoom===2.6;redraw();}
+document.querySelector('#in').onclick=()=>setZoom(zoom*1.4);document.querySelector('#out').onclick=()=>setZoom(zoom/1.4);
+document.querySelector('#home').onclick=()=>{center=[...home];setZoom(1);};
+document.querySelector('#elevated').onchange=redraw;
+let drag;
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];};
+canvas.onpointermove=e=>{if(drag){center[0]-=(e.clientX-drag[0])/scale;center[1]-=(e.clientY-drag[1])/scale;drag=[e.clientX,e.clientY];redraw();}};
+canvas.onlostpointercapture=()=>drag=null;
+canvas.onkeydown=e=>{const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(delta){e.preventDefault();center=center.map((n,i)=>n+delta[i]*100/scale);redraw();}};
+new ResizeObserver(redraw).observe(canvas);draw();
+</script></html>

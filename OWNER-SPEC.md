@@ -10,12 +10,14 @@ Meridian should feel visually impressive, atmospheric, and grounded in cyberpunk
 
 ## Current milestone and review gate
 
-1. Design Upper-class Residential first, as an inland district. Defer waterfront design until the owner returns to it. Districts are the building blocks of an infinite, procedurally generated Meridian. The dedicated urban-planning thread develops the map and its infrastructure. Publish the **building-free** version to the existing GitHub Pages game for the owner's flight review.
+1. Design roads first, with Upper-class Residential as the first inland district to inspect. Public infrastructure follows road review. Defer waterfront design until the owner returns to it. Districts are the building blocks of an infinite, procedurally generated Meridian. The dedicated urban-planning thread develops the map and its infrastructure. Publish the **building-free** version to the existing GitHub Pages game for the owner's flight review.
 2. **Wait for the owner's next prompt** before developing building assets. Rebuild them one district at a time.
 
 ## Geography and street planning
 
-- Use largely hexagonal district planning boundaries. Neighboring districts must be allowed to adjoin, and connections on their facing sides must match, including the direction of highway entries and exits.
+- Generate districts from jittered Voronoi sites on a coarse grid. District boundaries carry shared arterial roads. Compute each chunk independently from the world seed and its coordinates, including any surrounding sites it needs. Generation order must not affect the result.
+- Derive district type and interior street orientation from the site hash. Use low-frequency spatial noise and proximity to regional cores for a smooth density field. Fit rotated, gently warped street grids inside cells. Vary spacing, curvature and hierarchy by district character.
+- Elevated highways can follow district edges or join centers. Keep ground roads, elevated corridors, later skybridges, and future roof space on distinct layers with flight clearance. After the road and public-infrastructure stages, subdivide blocks into lots and derive building archetypes and heights from district type and density.
 - Keep both land and water. Include broad expanses of sheltered harbor water on the scale the owner associates with Hong Kong, and narrow rivers only a few meters across. Give Riverfront Commercial a recognizable river frontage and Docklands a working harbor. Water and its banks should read clearly from the hovercar.
 - Plan district details at the level visible to the player. Specify frontage, massing, access, and public space. Leave individual tenants unspecified unless they change the visible design. Give district drawings a map key.
 - Give every piece of infrastructure an identifiable purpose. Placement should follow who or what needs access, the destinations being connected, and the geography. Use curves in streets, waterfronts, and routes where the terrain or the journey calls for them.
