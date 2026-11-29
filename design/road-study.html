@@ -5,15 +5,16 @@
 </style>
 <h2>Meridian · road plan</h2><figure>
 <canvas tabindex="0" aria-label="Scrollable map of Meridian's districts and roads. Drag or use arrow keys to pan."></canvas>
-<div class="bar"><label>Inspect <select id="district"></select></label><button id="home">Center view</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><label><input type="checkbox" id="elevated" checked> Elevated roads</label><label><input type="checkbox" id="lots" checked> Lot plan</label></div>
+<div class="bar"><label>Inspect <select id="district"></select></label><button id="home">Center view</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><label><input type="checkbox" id="smooth" checked> Smooth arterials</label><label><input type="checkbox" id="elevated" checked> Elevated roads</label><label><input type="checkbox" id="lots" checked> Lot plan</label></div>
 <figcaption><strong>Map key</strong><ul class="key">
 <li><i style="--ink:#247b92;--width:8px"></i>River / harbor</li><li><i style="--ink:#57b5ba;--width:4px"></i>Canal</li><li><i style="--ink:#fff0bf;--width:5px"></i>Bridge</li><li><i style="--ink:#6ee3d2;--width:4px"></i>Quay / promenade</li><li><i style="--ink:#f29665;--width:6px"></i>Elevated expressway</li><li><i style="--ink:#d8977a;--width:2px"></i>Access ramp</li><li><i style="--ink:#f4d08c;--width:5px"></i>Boundary arterial</li>
 <li><i style="--ink:#9dc5d4;--width:3px"></i>Collector / spine</li><li><i style="--ink:#b3bbb2;--width:2px"></i>Local street</li>
 <li><i style="--ink:#8c968c;--width:1px"></i>Service alley</li><li><i style="--ink:#d9a0d1;--width:2px"></i>Pedestrian passage</li><li><i style="--ink:#99a791;--width:5px"></i>Lots / slab sites</li><li><i style="--ink:#bfa483;--width:7px"></i>Plaza / hub</li><li><i style="--ink:#79a779;--width:7px"></i>Courtyard park</li></ul>
-<p>Follow the wide river past the canal mouth, or trace the narrow branch to its inland end. Inspect lets you visit commercial frontage on either waterway. Roads and the selected canal use a minimum display width for legibility.</p></figcaption></figure>
-<script src="waterways.js"></script><script src="district-layouts.js"></script><script src="voronoi-roads.js"></script>
+<p>At the arterial dogleg, toggle Smooth arterials to compare the same junction. Inspect also includes district and waterfront views. Roads and the selected canal use a minimum display width for legibility.</p></figcaption></figure>
+<script src="waterways.js"></script><script src="district-layouts.js"></script><script src="arterial-boundaries.js"></script><script src="voronoi-roads.js"></script>
 <script>
-const plan=meridianRoadPlan(72), canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+let plan=meridianRoadPlan(72);
+const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
 const cells=new Map(), chunks=new Map(), colors=['#3a4448','#45433e','#35434d','#44463a','#42464b','#454740','#3b4944','#473e49','#374748','#3e4247','#414843'];
 const getCell=(i,j)=>{
   const key=i+','+j;
@@ -22,6 +23,7 @@ const getCell=(i,j)=>{
 };
 const selector=document.querySelector('#district');
 function group(label){const g=document.createElement('optgroup');g.label=label;selector.append(g);return g;}
+const roads=group('Roads');roads.append(new Option('Arterial dogleg','dogleg'));
 const districts=group('Districts');
 plan.names.forEach((name,index)=>districts.append(new Option(index===10?name+' · river':name,index)));
 districts.append(new Option('Riverfront Commercial · canal','canal-frontage'));
@@ -33,7 +35,10 @@ function waterView(name){
   const wide=survey.water.filter(z=>z.kind==='river').sort((a,b)=>(b.points[1][0]-b.points[0][0])-(a.points[1][0]-a.points[0][0]))[0];
   return [(wide.points[0][0]+wide.points[1][0])/2,wide.points[0][1]];
 }
-selector.value='canal';
+// Seed 72 has a 98 m dogleg on this shared district edge.
+const exampleCell=getCell(-2,-1), exampleEdge=exampleCell.edges.find(e=>e.neighbor[0]===-1 && e.neighbor[1]===0);
+const dogleg=exampleCell.center.map((v,i)=>v+(exampleEdge.p[i]+exampleEdge.q[i])/2);
+selector.value='dogleg';
 const visits=new Map();
 function destination(type){
   const commercial=type===10 || type==='canal-frontage',wanted=commercial?10:type;
@@ -53,7 +58,7 @@ function destination(type){
   }
   return visits.get(type)??[0,0];
 }
-let center=waterView('canal'), zoom=.75, scale=1, pending=false;
+let center=[...dogleg], zoom=1.7, scale=1, pending=false;
 const ink={collector:'#9dc5d4',spine:'#abcfe0',boulevard:'#abcfe0',local:'#b3bbb2',alley:'#8c968c',passage:'#d9a0d1',
   arterial:'#f4d08c',quay:'#6ee3d2',promenade:'#6ee3d2',bridge:'#fff0bf'};
 const widths={alley:.004,passage:.004,local:.006,collector:.011,spine:.025,boulevard:.021,arterial:.021,quay:.021,promenade:.012,bridge:.016};
@@ -73,7 +78,7 @@ function draw(){
   const visible=[],keep=new Set();
   for(let i=left-2;i<=right+2;i++)for(let j=top-2;j<=bottom+2;j++){
     const c=getCell(i,j);keep.add(i+','+j);
-    const bounds=c.polygon.map(([u,v])=>[x(c.center[0]+u),y(c.center[1]+v)]);
+    const bounds=(c.shape?.ring??c.polygon).map(([u,v])=>[x(c.center[0]+u),y(c.center[1]+v)]);
     if(bounds.every(p=>p[0]<-8)||bounds.every(p=>p[0]>w+8)||bounds.every(p=>p[1]<-8)||bounds.every(p=>p[1]>h+8))continue;
     visible.push(c);
     ctx.beginPath();bounds.forEach(([u,v],k)=>k?ctx.lineTo(u,v):ctx.moveTo(u,v));ctx.closePath();ctx.fillStyle=colors[c.type];ctx.fill();
@@ -81,7 +86,7 @@ function draw(){
   if(document.querySelector('#lots').checked){
     for(const c of visible){
       if(!c.dryPlots){
-        const radius=Math.max(...c.polygon.map(p=>Math.hypot(...p))),[u,v]=c.center;
+        const radius=Math.max(...(c.shape?.ring??c.polygon).map(p=>Math.hypot(...p))),[u,v]=c.center;
         c.dryPlots=plan.water.dryPlots(plan.layout(c).plots,c.center,plan.reserves(c,plan.water.region(u-radius,v-radius,u+radius,v+radius)));
       }
       for(const p of c.dryPlots){
@@ -171,10 +176,14 @@ function setZoom(value){zoom=Math.max(.44,Math.min(2.6,value));document.querySel
 document.querySelector('#in').onclick=()=>setZoom(zoom*1.4);document.querySelector('#out').onclick=()=>setZoom(zoom/1.4);
 function visit(){
   const choice=selector.value;
-  if(choice==='canal'||choice==='harbor'){center=waterView(choice);setZoom(choice==='harbor'?.67:.75);}
+  if(choice==='dogleg'){center=[...dogleg];setZoom(1.7);}
+  else if(choice==='canal'||choice==='harbor'){center=waterView(choice);setZoom(choice==='harbor'?.67:.75);}
   else {center=[...destination(choice==='canal-frontage'?choice:Number(choice))];setZoom(1);}
 }
 selector.onchange=visit;document.querySelector('#home').onclick=visit;
+document.querySelector('#smooth').onchange=e=>{
+  plan=meridianRoadPlan(72,e.target.checked);cells.clear();chunks.clear();redraw();
+};
 document.querySelector('#lots').onchange=redraw;
 document.querySelector('#elevated').onchange=redraw;
 let drag;

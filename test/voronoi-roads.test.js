@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 // The review drawing loads the same classic script directly from disk.
-const scripts=['waterways','district-layouts','voronoi-roads'].map(name=>readFileSync(new URL('../design/'+name+'.js',import.meta.url),'utf8'));
+const scripts=['waterways','district-layouts','arterial-boundaries','voronoi-roads'].map(name=>readFileSync(new URL('../design/'+name+'.js',import.meta.url),'utf8'));
 const factory=runInNewContext(scripts.join('\n')+';meridianRoadPlan');
 const near=(a,b)=>Math.abs(a-b)<1e-7;
 function seam(roads,axis,side){
@@ -166,4 +166,52 @@ test('specialist districts require the right bank and other districts can retain
     }
   }
   for(const k of ['9-river','ordinary-river','ordinary-canal','commercial-selected-canal','commercial-selected-river'])assert.ok(seen.has(k),k);
+});
+
+test('the study dogleg becomes one four-way junction and its original layout is recoverable',()=>{
+  const original=factory(72,false),smooth=factory(72);
+  const c=original.district(-2,-1),edge=c.edges.find(e=>e.neighbor[0]===-1 && e.neighbor[1]===0);
+  const [a,b]=[edge.p,edge.q].map(p=>p.map((v,k)=>v+c.center[k]));
+  const mid=a.map((v,k)=>(v+b[k])/2);
+  function degree(plan,p){
+    const x=Math.floor(p[0]),y=Math.floor(p[1]);
+    return plan.groundChunk(x,y).filter(s=>s.kind==='arterial' &&
+      [s.a,s.b].some(v=>near(x+v[0],p[0]) && near(y+v[1],p[1]))).length;
+  }
+  assert.equal(degree(original,a),3);
+  assert.equal(degree(original,b),3);
+  assert.equal(degree(original,mid),0);
+  assert.equal(degree(smooth,mid),4);
+});
+
+test('rounded boundaries match their neighbor, reconnect local streets and protect parcel frontage',()=>{
+  const plan=factory(72);
+  const key=p=>p.map(v=>v.toFixed(7)).join(',');
+  const counts=new Map();
+  let contacts=0;
+  for(let i=-3;i<=0;i++)for(let j=-2;j<=1;j++){
+    const cell=plan.district(i,j),{shape,center}=cell,layout=plan.layout(cell);
+    const originalCorner=p=>cell.polygon.some(q=>near(p[0],q[0]) && near(p[1],q[1]));
+    for(const {p,q,owner} of shape.segments){
+      const world=v=>key(v.map((n,k)=>n+center[k]));
+      const id=[world(p),world(q)].sort().join('/');
+      const owners=counts.get(id)??[];
+      owners.push(owner);counts.set(id,owners);
+      const dx=q[0]-p[0],dy=q[1]-p[1],length=Math.hypot(dx,dy);
+      const gap=v=>{
+        const t=Math.max(0,Math.min(1,((v[0]-p[0])*dx+(v[1]-p[1])*dy)/(length*length)));
+        return Math.hypot(v[0]-p[0]-t*dx,v[1]-p[1]-t*dy);
+      };
+      if(length<.035 && !originalCorner(p) && !originalCorner(q))
+        contacts+=layout.roads.filter(r=>gap(r.a)<1e-8 || gap(r.b)<1e-8).length;
+      assert.ok(layout.plots.every(plot=>plot.points.every(v=>gap(v)>=.021/2-1e-8)));
+    }
+  }
+  for(const owners of counts.values())if(owners.length>1)assert.deepEqual([...owners].sort(),[false,true]);
+  const middle=plan.district(-2,-1);
+  for(const {p,q} of middle.shape.segments){
+    const id=[p,q].map(v=>key(v.map((n,k)=>n+middle.center[k]))).sort().join('/');
+    assert.equal(counts.get(id).length,2);
+  }
+  assert.ok(contacts>0);
 });

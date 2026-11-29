@@ -1,5 +1,5 @@
 // Map units are coarse grid cells, each 640 m across. Geometry is local to the requested view.
-function meridianRoadPlan(seed) {
+function meridianRoadPlan(seed, smoothArterials=true) {
   const names = ['Japantown', 'Chinatown', 'Corporate district', 'Slums', 'Mass housing',
     'Industrial district', 'Upper-class Residential', 'Entertainment', 'Technology bazaar', 'Docklands', 'Riverfront Commercial'];
   // Warp amplitudes in cell units. The working waterfront uses surveyed straight rows.
@@ -48,9 +48,12 @@ function meridianRoadPlan(seed) {
     return .22+.3*noise(x/4,y/4,7)+.48*Math.max(0,1-nearest/3.1)**2;
   }
   const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-  function district(i,j,halo=2) {
+  const rawCells=new Map();
+  function rawCell(i,j,halo=2) {
+    const key=i+','+j;
+    if(halo===2 && rawCells.has(key))return rawCells.get(key);
     const center=site(i,j), candidates=[];
-    let polygon=[[-2,-2],[2,-2],[2,2],[-2,2]], type=baseType(i,j);
+    let polygon=[[-2,-2],[2,-2],[2,2],[-2,2]];
     // The farthest point from its home-square site is .8 sqrt(2). A Voronoi neighbor
     // must be within twice that radius. Sites three grid indices apart are >= 2.4 apart.
     for(let a=i-halo;a<=i+halo;a++) for(let b=j-halo;b<=j+halo;b++){
@@ -70,9 +73,21 @@ function meridianRoadPlan(seed) {
       const q=polygon[(k+1)%polygon.length], mid=mix(p,q,.5);
       const gap=c=>Math.abs(mid[0]*c.dx+mid[1]*c.dy-c.half);
       const n=candidates.reduce((best,c)=>gap(c)<gap(best)?c:best);
-      if(type===3 && [2,6].includes(baseType(n.a,n.b))) type=massHousing;
       return {p,q,neighbor:[n.a,n.b],owner:i<n.a || (i===n.a && j<n.b)};
     });
+    const result={i,j,center,polygon,edges};
+    if(halo===2){
+      if(rawCells.size>=1024)rawCells.clear();
+      rawCells.set(key,result);
+    }
+    return result;
+  }
+  const smoothed=smoothArterials && arterialBoundaries(rawCell);
+  function district(i,j,halo=2) {
+    const raw=rawCell(i,j,halo),{center,polygon,edges}=raw;
+    const shape=smoothed ? smoothed(raw) : null;
+    let type=baseType(i,j);
+    if(type===3 && edges.some(e=>[2,6].includes(baseType(...e.neighbor))))type=massHousing;
     let angle=Math.PI*hash(i,j,8),focus=center;
     const radius=Math.max(...polygon.map(p=>Math.hypot(...p)));
     const patch=water.region(center[0]-radius,center[1]-radius,center[0]+radius,center[1]+radius);
@@ -103,7 +118,7 @@ function meridianRoadPlan(seed) {
     if(water.wet(...focus)){
       focus=polygon.map(p=>[center[0]+p[0]*.96,center[1]+p[1]*.96]).find(p=>!water.wet(...p))??null;
     }
-    return {i,j,center,focus,frontageKind,polygon,edges,type,name:names[type],density:density(...center),angle};
+    return {i,j,center,focus,frontageKind,polygon,edges,shape,type,name:names[type],density:density(...center),angle};
   }
   const massHousing=4;
   function clip(a,b,edges) {
@@ -128,7 +143,20 @@ function meridianRoadPlan(seed) {
     };
   }
   function layout(cell) {
-    return cell.layout??=districtLayout(cell,gridProjection(cell),hash,clip);
+    if(cell.layout)return cell.layout;
+    const shape=cell.shape;
+    const layout=districtLayout(shape ? {...cell,polygon:shape.hull,edges:shape.hullEdges} : cell,gridProjection(cell),hash,clip);
+    if(shape){
+      if(shape.pockets.length){
+        layout.roads=layout.roads.flatMap(road=>{
+          const pieces=[];
+          water.drySegments(road.a,road.b,shape.pockets,false,(a,b)=>pieces.push({...road,a,b}));
+          return pieces;
+        });
+      }
+      layout.plots=water.dryPlots(layout.plots,[0,0],shape.parcelCuts);
+    }
+    return cell.layout=layout;
   }
   function streets(cell){return layout(cell).roads;}
   function reserves(cell,patch){
@@ -144,11 +172,15 @@ function meridianRoadPlan(seed) {
       if(line && Math.hypot(line[0][0]-line[1][0],line[0][1]-line[1][1])>1e-9)
         result.push({kind,a:line[0],b:line[1],width});
     }
-    // For this jitter bound any point inside a square has its closest site in its 3x3 neighborhood.
-    for(let i=x-1;i<=x+1;i++) for(let j=y-1;j<=y+1;j++) {
+    // Include the maximum junction displacement beyond the raw Voronoi covering radius.
+    const reach=.8*Math.SQRT2+(smoothed ? .2 : 0), halo=smoothed?2:1;
+    for(let i=x-halo;i<=x+halo;i++) for(let j=y-halo;j<=y+halo;j++) {
+      const [sx,sy]=site(i,j);
+      if(Math.hypot(Math.max(x-sx,0,sx-x-1),Math.max(y-sy,0,sy-y-1))>reach)continue;
       const cell=readCell(i,j), ox=cell.center[0]-x,oy=cell.center[1]-y;
-      const outside=cell.polygon.every(p=>p[0]+ox<0)||cell.polygon.every(p=>p[0]+ox>1)
-        ||cell.polygon.every(p=>p[1]+oy<0)||cell.polygon.every(p=>p[1]+oy>1);
+      const boundary=cell.shape?.ring??cell.polygon;
+      const outside=boundary.every(p=>p[0]+ox<0)||boundary.every(p=>p[0]+ox>1)
+        ||boundary.every(p=>p[1]+oy<0)||boundary.every(p=>p[1]+oy>1);
       if(outside) continue;
       const zones=reserves(cell,patch);
       function store(kind,p,q,width) {
@@ -158,12 +190,14 @@ function meridianRoadPlan(seed) {
         water.drySegments(a,b,zones,crossing,(a,b,bridge)=>add(bridge?'bridge':kind,a,b,width));
       }
       for(const r of streets(cell))store(r.kind,r.a,r.b,r.width);
-      for(const e of cell.edges)if(e.owner)store('arterial',e.p,e.q);
+      for(const e of cell.shape?.segments??cell.edges)if(e.owner)store('arterial',e.p,e.q);
       function bankRoad(q,kind,masks){
-        const line=clip([q.a[0]-cell.center[0],q.a[1]-cell.center[1]],[q.b[0]-cell.center[0],q.b[1]-cell.center[1]],cell.edges);
+        const line=clip([q.a[0]-cell.center[0],q.a[1]-cell.center[1]],[q.b[0]-cell.center[0],q.b[1]-cell.center[1]],cell.shape?.hullEdges??cell.edges);
         if(!line) return;
-        const [a,b]=line.map(p=>[p[0]+cell.center[0],p[1]+cell.center[1]]);
-        water.drySegments(a,b,masks,true,(a,b,bridge)=>add(bridge?'bridge':kind,a,b));
+        water.drySegments(...line,cell.shape?.pockets??[],false,(p,q)=>{
+          const [a,b]=[p,q].map(v=>[v[0]+cell.center[0],v[1]+cell.center[1]]);
+          water.drySegments(a,b,masks,true,(a,b,bridge)=>add(bridge?'bridge':kind,a,b));
+        });
       }
       const riverRoad=cell.type===9?'quay':cell.type===10?'promenade':cell.type===4?'collector':'local';
       for(const q of patch.quays)bankRoad(q,riverRoad,patch.water);
