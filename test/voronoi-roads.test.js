@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 // The review drawing loads the same classic script directly from disk.
-const factory=runInNewContext(readFileSync(new URL('../design/voronoi-roads.js',import.meta.url),'utf8')+';meridianRoadPlan');
+const scripts=['waterways','district-layouts','voronoi-roads'].map(name=>readFileSync(new URL('../design/'+name+'.js',import.meta.url),'utf8'));
+const factory=runInNewContext(scripts.join('\n')+';meridianRoadPlan');
 const near=(a,b)=>Math.abs(a-b)<1e-7;
 function seam(roads,axis,side){
   return [...new Set(roads.flatMap(({kind,a,b})=>[a,b].filter(p=>near(p[axis],side))
@@ -16,7 +17,7 @@ test('independently generated square chunks agree across signed-coordinate seams
     for(const axis of [0,1]){
       const b=factory(seed).groundChunk(i+(axis===0?1:0),j+(axis===1?1:0));
       const exits=seam(a,axis,1);
-      assert.ok(exits.length>0);
+      // A shared edge may fall entirely inside a harbor.
       assert.deepEqual(exits,seam(b,axis,0));
     }
     assert.deepEqual(plan.groundChunk(i,j),a);
@@ -64,7 +65,55 @@ test('each access ramp joins its elevated route to a ground collector',()=>{
       }
       const [x,y]=curve[3], cx=Math.floor(x),cy=Math.floor(y);
       const roads=plan.groundChunk(cx,cy);
-      assert.ok(roads.some(s=>s.kind==='collector' && [s.a,s.b].some(p=>near(p[0]+cx,x)&&near(p[1]+cy,y))));
+      assert.ok(roads.some(s=>['collector','spine','boulevard'].includes(s.kind) && [s.a,s.b].some(p=>near(p[0]+cx,x)&&near(p[1]+cy,y))));
     });
   }
+});
+test('only bridge decks occupy water; quay and promenade follow the banks',()=>{
+  const plan=factory(72), kinds=new Set();
+  for(let x=-1;x<=2;x++)for(let y=-3;y<=2;y++){
+    for(const road of plan.groundChunk(x,y)){
+      kinds.add(road.kind);
+      for(const t of [.1,.5,.9]){
+        const p=[x+road.a[0]*(1-t)+road.b[0]*t,y+road.a[1]*(1-t)+road.b[1]*t];
+        if(road.kind!=='bridge')assert.equal(plan.water.wet(...p),null,road.kind+' at '+p);
+        if(['quay','promenade'].includes(road.kind))assert.ok(Math.abs(plan.water.bankInfo(...p).distance-.028)<.002);
+      }
+    }
+  }
+  for(const kind of ['quay','promenade','bridge'])assert.ok(kinds.has(kind));
+  const region=plan.water.region(-2,-7,4,7);
+  const widths=region.water.filter(z=>z.kind==='river').map(z=>z.points[1][0]-z.points[0][0]);
+  assert.ok(Math.max(...widths)*640>800 && Math.min(...widths)*640<300);
+  for(const z of region.water.filter(z=>z.kind==='canal')){
+    const width=(z.points[3][1]-z.points[0][1])*640;
+    assert.ok(width>4 && width<9);
+  }
+  assert.ok(region.bridges.length>5);
+  for(const {a,b} of region.bridges){
+    assert.equal(plan.water.wet(...a),null);assert.equal(plan.water.wet(...b),null);
+    assert.equal(plan.water.wet((a[0]+b[0])/2,(a[1]+b[1])/2),'river');
+  }
+});
+test('all district layouts supply the requested streets and parcel reservations on dry land',()=>{
+  const plan=factory(72), kinds=new Map();
+  for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){
+    const c=plan.district(i,j);
+    if(!c.focus)continue;
+    const {roads,plots}=plan.layout(c);
+    const set=kinds.get(c.type)??new Set();kinds.set(c.type,set);
+    roads.forEach(r=>set.add(r.kind));
+    if(c.type===3)assert.ok(roads.every(r=>r.kind==='local'||r.kind==='alley'));
+    if(c.type===4)assert.ok(roads.every(r=>r.kind==='collector'));
+    const [x,y]=c.center,r=Math.max(...c.polygon.map(p=>Math.hypot(...p)));
+    const land=plan.water.dryPlots(plots,c.center,plan.water.region(x-r,y-r,x+r,y+r).reserve);
+    for(const plot of land){
+      const center=plot.points.reduce((a,p)=>[a[0]+p[0]/plot.points.length,a[1]+p[1]/plot.points.length],[0,0]);
+      assert.equal(plan.water.wet(...center),null);
+      set.add(plot.kind);
+    }
+  }
+  const required=[['alley','boulevard','lot'],['spine','alley','lot'],['plaza','lot'],['alley','lot'],
+    ['collector','slab'],['lot'],['park','plaza','lot'],['boulevard','plaza','lot'],['passage','hub','lot'],['lot'],['lot']];
+  required.forEach((list,type)=>list.forEach(kind=>assert.ok(kinds.get(type)?.has(kind),type+' lacks '+kind)));
 });

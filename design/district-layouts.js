@@ -76,6 +76,11 @@ function districtLayout(cell, project, hash, clip) {
     if (type === 1 && axis === 0) return 'alley';
     return 'local';
   }
+  function slumSides(axis,x,y,kind) {
+    const along=axis===0?y:x, across=axis===0?x:y;
+    if(type!==3 || across%3===0 || Math.abs(along)%2!==axis || random(x,y,19+axis)>.58)return [kind,kind];
+    return random(x,y,21+axis)<.5 ? [null,kind] : [kind,null];
+  }
   function width(kind) {
     switch (kind) {
       case 'collector': return 1.5*localWidth;
@@ -137,9 +142,11 @@ function districtLayout(cell, project, hash, clip) {
     if (boundary.some(([nx,ny,h]) => samples.every(p => dot(p,nx,ny)<h))) continue;
 
     // South and west own the through streets. Both sides of a junction use the same node.
-    if (quarters) { road(south,a,lower); road(south,lower,b); }
+    const S=slumSides(1,x,y,south), N=slumSides(1,x,y+1,north);
+    const W=slumSides(0,x,y,west), E=slumSides(0,x+1,y,east);
+    if (quarters) { if(S[0])road(south,a,lower); if(S[1])road(south,lower,b); }
     else road(south,a,b);
-    if (splitSides) { road(west,a,left); road(west,left,d); }
+    if (splitSides) { if(W[0])road(west,a,left); if(W[1])road(west,left,d); }
     else road(west,a,d);
     const cuts = [];
     if ([2,6,7,8].includes(type)) {
@@ -171,7 +178,7 @@ function districtLayout(cell, project, hash, clip) {
         poly=half(poly,nx,ny,h);
       }
       if (poly.length<3) return;
-      if (type===6 && !cuts.length && random(x,y,12)<.14) {
+      if (type===6 && !cuts.length && random(x,y,12)<.22) {
         const center=[0,0];
         for (const p of poly) { center[0]+=p[0]/poly.length; center[1]+=p[1]/poly.length; }
         const court=poly.map(p => mix(center,p,.43));
@@ -214,10 +221,10 @@ function districtLayout(cell, project, hash, clip) {
       if (r) road(r,middle,right);
       const cross=tech ? lane : null;
       if (cross) { road(cross,lower,middle); road(cross,middle,upper); }
-      parcels([a,lower,middle,left],[south,cross,l,west],40);
-      parcels([lower,b,right,middle],[south,east,r,cross],50);
-      parcels([middle,right,c,upper],[r,east,north,cross],60);
-      parcels([left,middle,upper,d],[l,cross,north,west],70);
+      parcels([a,lower,middle,left],[S[0],cross,l,W[0]],40);
+      parcels([lower,b,right,middle],[S[1],E[0],r,cross],50);
+      parcels([middle,right,c,upper],[r,E[1],N[1],cross],60);
+      parcels([left,middle,upper,d],[l,cross,N[0],W[1]],70);
     } else if (type===0) {
       const lane=random(x,y,16)<.8 ? 'alley' : null;
       if (lane) road(lane,left,right);

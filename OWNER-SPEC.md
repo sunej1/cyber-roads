@@ -10,38 +10,38 @@ Meridian should feel visually impressive, atmospheric, and grounded in cyberpunk
 
 ## Current milestone and review gate
 
-1. Design roads first, with Upper-class Residential as the first inland district to inspect. Public infrastructure follows road review. Defer waterfront design until the owner returns to it. Districts are the building blocks of an infinite, procedurally generated Meridian. The dedicated urban-planning thread develops the map and its infrastructure. Publish the **building-free** version to the existing GitHub Pages game for the owner's flight review.
+1. Design roads first, with Upper-class Residential as the first inland district to inspect. Public infrastructure follows road review. Include waterways, waterfront roads, parcel outlines, and district open-space reservations in the road plan. Districts are the building blocks of an infinite, procedurally generated Meridian. The dedicated urban-planning thread develops the map and its infrastructure. Publish the **building-free** version to the existing GitHub Pages game for the owner's flight review.
 2. **Wait for the owner's next prompt** before developing building assets. Rebuild them one district at a time.
 
 ## Geography and street planning
 
-- Generate districts from jittered Voronoi sites on a coarse grid. District boundaries carry shared arterial roads. Compute each chunk independently from the world seed and its coordinates, including any surrounding sites it needs. Generation order must not affect the result.
+- Generate districts from jittered Voronoi sites on a coarse grid. On dry land, district boundaries carry shared arterial roads. Water takes precedence over district polygons, arterials, lots, and labels. Compute each chunk independently from the world seed and its coordinates, including any surrounding sites it needs. Generation order must not affect the result.
 - Derive district type and interior street orientation from the site hash. Use low-frequency spatial noise and proximity to regional cores for a smooth density field. Fit rotated, gently warped street grids inside cells. Vary spacing, curvature and hierarchy by district character.
-- Elevated highways can follow district edges or join centers. Keep ground roads, elevated corridors, later skybridges, and future roof space on distinct layers with flight clearance. After the road and public-infrastructure stages, subdivide blocks into lots and derive building archetypes and heights from district type and density.
-- Keep both land and water. Include broad expanses of sheltered harbor water on the scale the owner associates with Hong Kong, and narrow rivers only a few meters across. Give Riverfront Commercial a recognizable river frontage and Docklands a working harbor. Water and its banks should read clearly from the hovercar.
+- Elevated highways can follow district edges or join centers. Keep ground roads, elevated corridors, later skybridges, and future roof space on distinct layers with flight clearance. Show the lot plan and slab reservations in the road study. Develop 3D building archetypes and heights during the later building phase.
+- Keep both land and water. Include broad expanses of sheltered harbor water on the scale the owner associates with Hong Kong, with naturally curving banks, plus narrow, mostly straight engineered canals only a few meters across. Give Riverfront Commercial a recognizable river frontage and Docklands a working harbor. Water and its banks should read clearly from the hovercar.
 - Plan district details at the level visible to the player. Specify frontage, massing, access, and public space. Leave individual tenants unspecified unless they change the visible design. Give district drawings a map key.
 - Give every piece of infrastructure an identifiable purpose. Placement should follow who or what needs access, the destinations being connected, and the geography. Use curves in streets, waterfronts, and routes where the terrain or the journey calls for them.
 - Plan passenger transit around the strongest boarding and alighting demand. Routes must turn smoothly, with no right-angle corners. The owner favors a monorail or hovering system over conventional rails. The exact guideway design is open.
-- Give every district access to the full hierarchy of elevated expressways, arterial roads, collectors, local streets, and alleyways. Vary infrastructure investment with the district's means and use. Industrial areas and the Slums get a leaner network. Wealthier districts can support skybridges, pedestrian decks, and more elaborate stations. Locate passenger service according to travel demand across districts.
-- Give districts distinct street patterns. The Slums should feel organically built over time. Corporate streets should have a deliberate, rigid plan, such as a grid or radial layout. The planner chooses the appropriate forms for other districts.
+- Maintain regional expressway and arterial access. Interior road classes follow the district-specific rules below. Vary infrastructure investment with the district's means and use. Industrial areas and the Slums get a leaner network. Wealthier districts can support skybridges, pedestrian decks, and more elaborate stations. Locate passenger service according to travel demand across districts.
+- Give districts distinct street patterns. The Slums should feel organically built over time. Corporate streets follow a strict grid. Use the prescribed layouts below.
 - Blend neighboring districts through their streets, public spaces, and infrastructure. Keep wealthy and poor districts geographically separated, especially Upper-class Residential and the Slums.
 - Design blocks for dense, connected frontages. Buildings should meet the street and each other in plausible ways. Give space between them a recognizable use. Preserve space for access and for the player to explore.
 
 ## Districts
 
-| District | Design direction |
-| --- | --- |
-| Japantown | Japanese futurism |
-| Chinatown | Chinese urban maximalism |
-| Corporate district | Neo-futurism |
-| Slums | Improvised architecture |
-| Mass housing district | Brutalism |
-| Industrial district | Industrial utilitarianism |
-| Upper-class residential district | Dense organic futurism. Join residential frontages at street level and put the main gardens on future roof terraces and stepped podiums. Keep ground-level public spaces compact. |
-| Entertainment district | Commercial maximalism |
-| Technology bazaar | High-tech architecture |
-| Docklands | Maritime industrial architecture and a working waterfront |
-| Riverfront Commercial | Commercial frontage on the river, with a recognizable relationship to the water |
+| District | Design direction | Interior plan |
+| --- | --- | --- |
+| Japantown | Japanese futurism | Fine, mildly bent grid, small blocks, narrow lots, many alleys and a few wider main streets. |
+| Chinatown | Chinese urban maximalism | Dense grid with one extra-wide central collector at local u = 0, tiny lots and narrow side lanes. |
+| Corporate district | Neo-futurism | Strict grid, large blocks and lots, wide streets and plazas at selected intersections. |
+| Slums | Improvised architecture | Heavily bent organic lanes, dead ends and small irregular lots. No internal collector hierarchy. |
+| Mass housing district | Brutalism | Collector-only superblocks. Reserve parallel slab footprints with broad gaps between rows. |
+| Industrial district | Industrial utilitarianism | Strict, nearly unbent grid, very large blocks and lots, and wide roads. |
+| Upper-class residential district | Dense organic futurism with main gardens on future roof terraces and stepped podiums | Gently bent grid, medium blocks and lots, continuous frontages, compact public space and occasional courtyard parks within blocks. |
+| Entertainment district | Commercial maximalism | Wide grid boulevards and diagonal cut-throughs along u + v = k × spacing. Reserve junction plazas and fit irregular lots against diagonals. |
+| Technology bazaar | High-tech architecture | Medium blocks, varied lots, a dense interior mesh of narrow pedestrian passages and a central hub. |
+| Docklands | Maritime industrial architecture | Set the grid from the shoreline tangent. Long, thin blocks extend perpendicular to the shore. Use large lots and a wide quay road at a fixed landward offset. |
+| Riverfront Commercial | Commercial river frontage | Shore-aligned grid, medium blocks and lots, a parallel promenade road and regularly spaced bridge crossings. |
 
 ## Building assets and detailing
 

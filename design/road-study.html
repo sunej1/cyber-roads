@@ -1,17 +1,17 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Meridian road plan</title>
 <style>
-:root{font:15px var(--font-sans,system-ui);color:var(--foreground,#25332e)}body,figure{margin:0}h2{font-size:1.1rem;margin:0 0 .6rem}canvas{width:100%;height:400px;display:block;background:#19262b;border-radius:9px;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}button{background:var(--secondary,#e2e6df);color:inherit;border:1px solid var(--border,#8b9d96);padding:.35rem .7rem;border-radius:5px;font:inherit;cursor:pointer}button:disabled{opacity:.45}.bar,.key{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}.bar{margin:.6rem 0}.key{gap:.4rem 1rem;list-style:none;padding:0;margin:.6rem 0}.key li{display:flex;align-items:center;gap:.35rem;font-size:.88rem}.key i{width:23px;background:var(--ink);height:var(--width);border-radius:2px}figcaption p{margin:.3rem 0;font-size:.88rem;line-height:1.4}@media(max-width:430px){canvas{height:340px}}
+:root{font:15px var(--font-sans,system-ui);color:var(--foreground,#25332e)}body,figure{margin:0}h2{font-size:1.1rem;margin:0 0 .6rem}canvas{width:100%;height:460px;display:block;background:#19262b;border-radius:9px;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}button,select{background:var(--secondary,#e2e6df);color:inherit;border:1px solid var(--border,#8b9d96);padding:.35rem .7rem;border-radius:5px;font:inherit;cursor:pointer}button:disabled{opacity:.45}.bar,.key{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}.bar{margin:.6rem 0}.key{gap:.4rem 1rem;list-style:none;padding:0;margin:.6rem 0}.key li{display:flex;align-items:center;gap:.35rem;font-size:.88rem}.key i{width:23px;background:var(--ink);height:var(--width);border-radius:2px}figcaption p{margin:.3rem 0;font-size:.88rem;line-height:1.4}@media(max-width:430px){canvas{height:340px}}
 </style>
 <h2>Meridian · road plan</h2><figure>
 <canvas tabindex="0" aria-label="Scrollable map of Meridian's districts and roads. Drag or use arrow keys to pan."></canvas>
-<div class="bar"><button id="home">Upper-class Residential</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><label><input type="checkbox" id="elevated" checked> Elevated roads</label></div>
+<div class="bar"><label>Inspect <select id="district"></select></label><button id="home">Center view</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><label><input type="checkbox" id="elevated" checked> Elevated roads</label><label><input type="checkbox" id="lots" checked> Lot plan</label></div>
 <figcaption><strong>Map key</strong><ul class="key">
-<li><i style="--ink:#f29665;--width:6px"></i>Elevated expressway</li><li><i style="--ink:#d8977a;--width:2px"></i>Access ramp</li><li><i style="--ink:#f4d08c;--width:5px"></i>Boundary arterial</li>
-<li><i style="--ink:#9dc5d4;--width:3px"></i>Collector</li><li><i style="--ink:#b3bbb2;--width:2px"></i>Local street</li>
-<li><i style="--ink:#8c968c;--width:1px"></i>Service alley</li></ul>
-<p>Drag to follow the gold arterials between districts. The orange expressways run between regional centers on a separate level. Road widths are exaggerated for legibility.</p></figcaption></figure>
-<script src="voronoi-roads.js"></script>
+<li><i style="--ink:#247b92;--width:8px"></i>River / harbor</li><li><i style="--ink:#57b5ba;--width:4px"></i>Canal</li><li><i style="--ink:#fff0bf;--width:5px"></i>Bridge</li><li><i style="--ink:#6ee3d2;--width:4px"></i>Quay / promenade</li><li><i style="--ink:#f29665;--width:6px"></i>Elevated expressway</li><li><i style="--ink:#d8977a;--width:2px"></i>Access ramp</li><li><i style="--ink:#f4d08c;--width:5px"></i>Boundary arterial</li>
+<li><i style="--ink:#9dc5d4;--width:3px"></i>Collector / spine</li><li><i style="--ink:#b3bbb2;--width:2px"></i>Local street</li>
+<li><i style="--ink:#8c968c;--width:1px"></i>Service alley</li><li><i style="--ink:#d9a0d1;--width:2px"></i>Pedestrian passage</li><li><i style="--ink:#99a791;--width:5px"></i>Lots / slab sites</li><li><i style="--ink:#bfa483;--width:7px"></i>Plaza / hub</li><li><i style="--ink:#79a779;--width:7px"></i>Courtyard park</li></ul>
+<p>Drag to follow the banks. Use Inspect to visit each district and zoom in for its lots. Road widths are exaggerated; the scale bar measures ground distance.</p></figcaption></figure>
+<script src="waterways.js"></script><script src="district-layouts.js"></script><script src="voronoi-roads.js"></script>
 <script>
 const plan=meridianRoadPlan(72), canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
 const cells=new Map(), chunks=new Map(), colors=['#3a4448','#45433e','#35434d','#44463a','#42464b','#454740','#3b4944','#473e49','#374748','#3e4247','#414843'];
@@ -20,11 +20,47 @@ const getCell=(i,j)=>{
   if(!cells.has(key)) cells.set(key,plan.district(i,j));
   return cells.get(key);
 };
-const nearby=[];
-for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){const c=getCell(i,j);if(c.type===6)nearby.push(c);}
-const home=nearby.sort((a,b)=>Math.hypot(...a.center)-Math.hypot(...b.center))[0].center;
-let center=[...home], zoom=1, scale=1, pending=false;
-const ink={collector:'#9dc5d4',local:'#b3bbb2',alley:'#8c968c'};
+const selector=document.querySelector('#district');
+function group(label){const g=document.createElement('optgroup');g.label=label;selector.append(g);return g;}
+const districts=group('Districts');plan.names.forEach((name,index)=>districts.append(new Option(name,index)));
+const waterViews=group('Water');waterViews.append(new Option('Wide harbor reach','harbor'),new Option('Narrow canal','canal'));
+function waterView(name){
+  const zones=plan.water.region(-2.5,-5,4,5).water;
+  if(name==='harbor'){
+    const wide=zones.filter(z=>z.kind==='river').sort((a,b)=>(b.points[1][0]-b.points[0][0])-(a.points[1][0]-a.points[0][0]))[0];
+    return [(wide.points[0][0]+wide.points[1][0])/2,wide.points[0][1]];
+  }
+  for(const z of zones.filter(z=>z.kind==='canal').sort((a,b)=>Math.abs(a.minY)-Math.abs(b.minY))){
+    for(const f of [.5,.25,.75]){
+      const a=z.points[0],b=z.points[1],p=[a[0]+f*(b[0]-a[0]),a[1]+f*(b[1]-a[1])+(z.points[3][1]-a[1])/2];
+      if(plan.water.bankInfo(...p).distance>.2)return p;
+    }
+  }
+}
+selector.value='10';
+const visits=new Map();
+function destination(type){
+  if(!visits.has(type)){
+    let nearest, best=Infinity;
+    for(let ring=0;ring<=32;ring++){
+      for(let i=-ring;i<=ring;i++) for(let j=-ring;j<=ring;j++){
+        if(Math.max(Math.abs(i),Math.abs(j))!==ring)continue;
+        const c=getCell(i,j);
+        if(c.type!==type || !c.focus)continue;
+        const distance=Math.hypot(...c.focus);
+        if(distance<best){nearest=c.focus;best=distance;}
+      }
+      if(nearest && ring>best+1)break;
+    }
+    if(nearest)visits.set(type,nearest);
+  }
+  return visits.get(type)??[0,0];
+}
+let center=[...destination(10)], zoom=1, scale=1, pending=false;
+const ink={collector:'#9dc5d4',spine:'#abcfe0',boulevard:'#abcfe0',local:'#b3bbb2',alley:'#8c968c',passage:'#d9a0d1',
+  arterial:'#f4d08c',quay:'#6ee3d2',promenade:'#6ee3d2',bridge:'#fff0bf'};
+const widths={alley:.004,passage:.004,local:.006,collector:.011,spine:.025,boulevard:.021,arterial:.021,quay:.021,promenade:.012,bridge:.016};
+const plotInk={lot:'#69766d',slab:'#99a791',park:'#79a779',plaza:'#bfa483',hub:'#bfa483'};
 function draw(){
   pending=false;
   const w=canvas.clientWidth,h=canvas.clientHeight,ratio=Math.min(devicePixelRatio,2);
@@ -34,6 +70,9 @@ function draw(){
   const x=p=>(p-center[0])*scale+w/2,y=p=>(p-center[1])*scale+h/2;
   const left=Math.floor(center[0]-w/(2*scale)),right=Math.ceil(center[0]+w/(2*scale));
   const top=Math.floor(center[1]-h/(2*scale)),bottom=Math.ceil(center[1]+h/(2*scale));
+  function polygon(points){
+    ctx.beginPath();points.forEach(([u,v],k)=>k?ctx.lineTo(x(u),y(v)):ctx.moveTo(x(u),y(v)));ctx.closePath();ctx.fill();
+  }
   const visible=[],keep=new Set();
   for(let i=left-2;i<=right+2;i++)for(let j=top-2;j<=bottom+2;j++){
     const c=getCell(i,j);keep.add(i+','+j);
@@ -41,6 +80,26 @@ function draw(){
     if(bounds.every(p=>p[0]<-8)||bounds.every(p=>p[0]>w+8)||bounds.every(p=>p[1]<-8)||bounds.every(p=>p[1]>h+8))continue;
     visible.push(c);
     ctx.beginPath();bounds.forEach(([u,v],k)=>k?ctx.lineTo(u,v):ctx.moveTo(u,v));ctx.closePath();ctx.fillStyle=colors[c.type];ctx.fill();
+  }
+  if(document.querySelector('#lots').checked){
+    for(const c of visible){
+      if(!c.dryPlots){
+        const radius=Math.max(...c.polygon.map(p=>Math.hypot(...p))),[u,v]=c.center;
+        c.dryPlots=plan.water.dryPlots(plan.layout(c).plots,c.center,plan.water.region(u-radius,v-radius,u+radius,v+radius).reserve);
+      }
+      for(const p of c.dryPlots){
+        ctx.fillStyle=plotInk[p.kind];polygon(p.points);
+        if(p.kind==='lot'){ctx.strokeStyle='#394443';ctx.lineWidth=.55;ctx.stroke();}
+      }
+    }
+  }
+  const hydro=plan.water.region(left-1,top-1,right+1,bottom+1);
+  for(const kind of ['canal','river']){
+    ctx.beginPath();
+    for(const z of hydro.water)if(z.kind===kind){
+      z.points.forEach(([u,v],i)=>i?ctx.lineTo(x(u),y(v)):ctx.moveTo(x(u),y(v)));ctx.closePath();
+    }
+    ctx.fillStyle=kind==='river'?'#247b92':'#57b5ba';ctx.fill();
   }
   for(const k of cells.keys())if(!keep.has(k))cells.delete(k);
   const loaded=[], chunkKeys=new Set();
@@ -51,13 +110,17 @@ function draw(){
   }
   for(const key of chunks.keys())if(!chunkKeys.has(key))chunks.delete(key);
   ctx.lineCap='round';
-  for(const kind of ['alley','local','collector','arterial']){
-    ctx.beginPath();
-    for(const [i,j,roads] of loaded)for(const s of roads)if(s.kind===kind){
-      ctx.moveTo(x(i+s.a[0]),y(j+s.a[1]));ctx.lineTo(x(i+s.b[0]),y(j+s.b[1]));
-    }
-    ctx.strokeStyle=kind==='arterial'?'#f4d08c':ink[kind];
-    ctx.lineWidth=Math.max(kind==='arterial'?2.3:.52,scale*({alley:.004,local:.006,collector:.011,arterial:.021}[kind]));ctx.stroke();
+  const paths=new Map();
+  for(const [i,j,roads] of loaded)for(const s of roads){
+    const width=s.width??widths[s.kind], key=s.kind+':'+width;
+    if(!paths.has(key))paths.set(key,{kind:s.kind,width,path:new Path2D()});
+    const path=paths.get(key).path;
+    path.moveTo(x(i+s.a[0]),y(j+s.a[1]));path.lineTo(x(i+s.b[0]),y(j+s.b[1]));
+  }
+  for(const kind of Object.keys(widths))for(const item of paths.values()){
+    if(kind!==item.kind)continue;
+    ctx.strokeStyle=ink[kind];ctx.lineWidth=Math.max(kind==='bridge'?2.4:.65,scale*item.width);
+    ctx.stroke(item.path);
   }
   if(document.querySelector('#elevated').checked){
     const ramps=[];
@@ -78,15 +141,25 @@ function draw(){
   ctx.font='600 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
   const labels=[];
   for(const c of visible){
-    const u=x(c.center[0]),v=y(c.center[1]),ww=ctx.measureText(c.name).width+12;
+    if(!c.focus)continue;
+    const u=x(c.focus[0]),v=y(c.focus[1]),ww=ctx.measureText(c.name).width+12;
     if(u<ww/2||u>w-ww/2||v<12||v>h-12||labels.some(l=>Math.abs(l.v-v)<22 && Math.abs(l.u-u)<(ww+l.ww)/2+2))continue;
     ctx.fillStyle='#203033e8';ctx.fillRect(u-ww/2,v-10,ww,20);ctx.fillStyle='#fff6df';ctx.fillText(c.name,u,v);labels.push({u,v,ww});
   }
+  const bar=scale*100/640;
+  ctx.fillStyle='#192c30';ctx.fillRect(8,h-27,bar+12,22);
+  ctx.fillStyle='#fff6df';ctx.fillRect(14,h-10,bar,2);ctx.textAlign='left';ctx.font='10px system-ui';ctx.fillText('100 m',14,h-18);
 }
 function redraw(){if(!pending){pending=true;requestAnimationFrame(draw);}}
 function setZoom(value){zoom=Math.max(.44,Math.min(2.6,value));document.querySelector('#out').disabled=zoom===.44;document.querySelector('#in').disabled=zoom===2.6;redraw();}
 document.querySelector('#in').onclick=()=>setZoom(zoom*1.4);document.querySelector('#out').onclick=()=>setZoom(zoom/1.4);
-document.querySelector('#home').onclick=()=>{center=[...home];setZoom(1);};
+function visit(){
+  const choice=selector.value;
+  if(choice==='canal'||choice==='harbor'){center=waterView(choice);setZoom(choice==='harbor'?.67:2.2);}
+  else {center=[...destination(Number(choice))];setZoom(1);}
+}
+selector.onchange=visit;document.querySelector('#home').onclick=visit;
+document.querySelector('#lots').onchange=redraw;
 document.querySelector('#elevated').onchange=redraw;
 let drag;
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];};
