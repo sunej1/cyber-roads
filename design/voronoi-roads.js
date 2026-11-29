@@ -74,27 +74,36 @@ function meridianRoadPlan(seed) {
       return {p,q,neighbor:[n.a,n.b],owner:i<n.a || (i===n.a && j<n.b)};
     });
     let angle=Math.PI*hash(i,j,8),focus=center;
-    const bank=water.bankInfo(...center), radius=Math.max(...polygon.map(p=>Math.hypot(...p)));
-    if(Math.abs(bank.distance)<radius+.32){
-      const patch=water.region(center[0]-radius,center[1]-radius,center[0]+radius,center[1]+radius);
-      let longest=0;
-      for(const q of patch.quays){
-        const local=p=>[p[0]-center[0],p[1]-center[1]];
+    const radius=Math.max(...polygon.map(p=>Math.hypot(...p)));
+    const patch=water.region(center[0]-radius,center[1]-radius,center[0]+radius,center[1]+radius);
+    function frontage(lines){
+      const local=p=>[p[0]-center[0],p[1]-center[1]];
+      let best=null;
+      for(const q of lines){
+        const shore=clip(local(q.shoreA),local(q.shoreB),edges);
         const span=clip(local(q.a),local(q.b),edges);
-        if(!span)continue;
-        const length=Math.hypot(span[1][0]-span[0][0],span[1][1]-span[0][1]);
-        if(length<=longest)continue;
-        longest=length;
-        const mid=mix(span[0],span[1],.5);
-        focus=[center[0]+mid[0],center[1]+mid[1]];
-        angle=water.bankInfo(...focus).angle;
+        if(!shore || !span)continue;
+        const length=Math.hypot(shore[1][0]-shore[0][0],shore[1][1]-shore[0][1]);
+        const mid=mix(span[0],span[1],.5),point=[center[0]+mid[0],center[1]+mid[1]];
+        if(length<.001 || (best && length<=best.length) || water.wet(...point))continue;
+        best={length,point,angle:Math.atan2(q.b[1]-q.a[1],q.b[0]-q.a[0])};
       }
-      if(longest>0) type=hash(i,j,85)<.48?9:10;
+      return best;
+    }
+    const river=frontage(patch.quays), canal=frontage(patch.canalBanks),roll=hash(i,j,85);
+    let frontageKind=null;
+    if(river && roll<.29){type=9;frontageKind='river';}
+    else if((river || canal) && roll>.56){
+      type=10;frontageKind=river && (!canal || hash(i,j,87)<.5)?'river':'canal';
+    }
+    if(frontageKind){
+      const front=frontageKind==='river'?river:canal;
+      focus=front.point;angle=front.angle;
     }
     if(water.wet(...focus)){
       focus=polygon.map(p=>[center[0]+p[0]*.96,center[1]+p[1]*.96]).find(p=>!water.wet(...p))??null;
     }
-    return {i,j,center,focus,polygon,edges,type,name:names[type],density:density(...center),angle};
+    return {i,j,center,focus,frontageKind,polygon,edges,type,name:names[type],density:density(...center),angle};
   }
   const massHousing=4;
   function clip(a,b,edges) {
@@ -122,6 +131,10 @@ function meridianRoadPlan(seed) {
     return cell.layout??=districtLayout(cell,gridProjection(cell),hash,clip);
   }
   function streets(cell){return layout(cell).roads;}
+  function reserves(cell,patch){
+    return cell.type===10 && patch.canalReserve.length
+      ?patch.reserve.filter(z=>z.kind==='river').concat(patch.canalReserve):patch.reserve;
+  }
   function groundChunk(x,y,readCell=district) {
     const corners=[[0,0],[1,0],[1,1],[0,1]], result=[];
     const sides=corners.map((p,k)=>({p,q:corners[(k+1)%4]}));
@@ -137,20 +150,24 @@ function meridianRoadPlan(seed) {
       const outside=cell.polygon.every(p=>p[0]+ox<0)||cell.polygon.every(p=>p[0]+ox>1)
         ||cell.polygon.every(p=>p[1]+oy<0)||cell.polygon.every(p=>p[1]+oy>1);
       if(outside) continue;
+      const zones=reserves(cell,patch);
       function store(kind,p,q,width) {
         const a=[p[0]+cell.center[0],p[1]+cell.center[1]], b=[q[0]+cell.center[0],q[1]+cell.center[1]];
         if(Math.max(a[0],b[0])<x || Math.min(a[0],b[0])>x+1 || Math.max(a[1],b[1])<y || Math.min(a[1],b[1])>y+1)return;
         const crossing=['arterial','collector','spine','boulevard'].includes(kind);
-        water.drySegments(a,b,patch.reserve,crossing,(a,b,bridge)=>add(bridge?'bridge':kind,a,b,width));
+        water.drySegments(a,b,zones,crossing,(a,b,bridge)=>add(bridge?'bridge':kind,a,b,width));
       }
       for(const r of streets(cell))store(r.kind,r.a,r.b,r.width);
       for(const e of cell.edges)if(e.owner)store('arterial',e.p,e.q);
-      for(const q of patch.quays){
+      function bankRoad(q,kind,masks){
         const line=clip([q.a[0]-cell.center[0],q.a[1]-cell.center[1]],[q.b[0]-cell.center[0],q.b[1]-cell.center[1]],cell.edges);
-        if(!line) continue;
+        if(!line) return;
         const [a,b]=line.map(p=>[p[0]+cell.center[0],p[1]+cell.center[1]]);
-        water.drySegments(a,b,patch.water,true,(a,b,bridge)=>add(bridge?'bridge':cell.type===9?'quay':'promenade',a,b));
+        water.drySegments(a,b,masks,true,(a,b,bridge)=>add(bridge?'bridge':kind,a,b));
       }
+      const riverRoad=cell.type===9?'quay':cell.type===10?'promenade':cell.type===4?'collector':'local';
+      for(const q of patch.quays)bankRoad(q,riverRoad,patch.water);
+      if(cell.type===10)for(const q of patch.canalBanks)bankRoad(q,'promenade',patch.reserve);
     }
     for(const bridge of patch.bridges)add('bridge',bridge.a,bridge.b);
     return result;
@@ -187,5 +204,5 @@ function meridianRoadPlan(seed) {
         [end[0]+dx*handle,end[1]+dy*handle],end];
     }).filter(Boolean);
   }
-  return {district,layout,streets,groundChunk,expressway,ramps,site,density,water,names};
+  return {district,layout,streets,reserves,groundChunk,expressway,ramps,site,density,water,names};
 }

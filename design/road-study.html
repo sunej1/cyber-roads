@@ -10,7 +10,7 @@
 <li><i style="--ink:#247b92;--width:8px"></i>River / harbor</li><li><i style="--ink:#57b5ba;--width:4px"></i>Canal</li><li><i style="--ink:#fff0bf;--width:5px"></i>Bridge</li><li><i style="--ink:#6ee3d2;--width:4px"></i>Quay / promenade</li><li><i style="--ink:#f29665;--width:6px"></i>Elevated expressway</li><li><i style="--ink:#d8977a;--width:2px"></i>Access ramp</li><li><i style="--ink:#f4d08c;--width:5px"></i>Boundary arterial</li>
 <li><i style="--ink:#9dc5d4;--width:3px"></i>Collector / spine</li><li><i style="--ink:#b3bbb2;--width:2px"></i>Local street</li>
 <li><i style="--ink:#8c968c;--width:1px"></i>Service alley</li><li><i style="--ink:#d9a0d1;--width:2px"></i>Pedestrian passage</li><li><i style="--ink:#99a791;--width:5px"></i>Lots / slab sites</li><li><i style="--ink:#bfa483;--width:7px"></i>Plaza / hub</li><li><i style="--ink:#79a779;--width:7px"></i>Courtyard park</li></ul>
-<p>Drag to follow the banks. Use Inspect to visit each district and zoom in for its lots. Road widths are exaggerated; the scale bar measures ground distance.</p></figcaption></figure>
+<p>Follow the wide river past the canal mouth, or trace the narrow branch to its inland end. Inspect lets you visit commercial frontage on either waterway. Roads and the selected canal use a minimum display width for legibility.</p></figcaption></figure>
 <script src="waterways.js"></script><script src="district-layouts.js"></script><script src="voronoi-roads.js"></script>
 <script>
 const plan=meridianRoadPlan(72), canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
@@ -22,31 +22,28 @@ const getCell=(i,j)=>{
 };
 const selector=document.querySelector('#district');
 function group(label){const g=document.createElement('optgroup');g.label=label;selector.append(g);return g;}
-const districts=group('Districts');plan.names.forEach((name,index)=>districts.append(new Option(name,index)));
-const waterViews=group('Water');waterViews.append(new Option('Wide harbor reach','harbor'),new Option('Narrow canal','canal'));
+const districts=group('Districts');
+plan.names.forEach((name,index)=>districts.append(new Option(index===10?name+' · river':name,index)));
+districts.append(new Option('Riverfront Commercial · canal','canal-frontage'));
+const waterViews=group('Water');waterViews.append(new Option('Wide river / harbor','harbor'),new Option('Canal mouth and inland end','canal'));
+const survey=plan.water.region(-3,-5,4,5);
+const exampleCanal=survey.canals.reduce((best,c)=>Math.hypot(...c.mouth)<Math.hypot(...best.mouth)?c:best);
 function waterView(name){
-  const zones=plan.water.region(-2.5,-5,4,5).water;
-  if(name==='harbor'){
-    const wide=zones.filter(z=>z.kind==='river').sort((a,b)=>(b.points[1][0]-b.points[0][0])-(a.points[1][0]-a.points[0][0]))[0];
-    return [(wide.points[0][0]+wide.points[1][0])/2,wide.points[0][1]];
-  }
-  for(const z of zones.filter(z=>z.kind==='canal').sort((a,b)=>Math.abs(a.minY)-Math.abs(b.minY))){
-    for(const f of [.5,.25,.75]){
-      const a=z.points[0],b=z.points[1],p=[a[0]+f*(b[0]-a[0]),a[1]+f*(b[1]-a[1])+(z.points[3][1]-a[1])/2];
-      if(plan.water.bankInfo(...p).distance>.2)return p;
-    }
-  }
+  if(name==='canal')return exampleCanal.mouth.map((v,i)=>(v+exampleCanal.tip[i])/2);
+  const wide=survey.water.filter(z=>z.kind==='river').sort((a,b)=>(b.points[1][0]-b.points[0][0])-(a.points[1][0]-a.points[0][0]))[0];
+  return [(wide.points[0][0]+wide.points[1][0])/2,wide.points[0][1]];
 }
-selector.value='10';
+selector.value='canal';
 const visits=new Map();
 function destination(type){
+  const commercial=type===10 || type==='canal-frontage',wanted=commercial?10:type;
   if(!visits.has(type)){
     let nearest, best=Infinity;
     for(let ring=0;ring<=32;ring++){
       for(let i=-ring;i<=ring;i++) for(let j=-ring;j<=ring;j++){
         if(Math.max(Math.abs(i),Math.abs(j))!==ring)continue;
         const c=getCell(i,j);
-        if(c.type!==type || !c.focus)continue;
+        if(!c.focus || c.type!==wanted || (commercial && c.frontageKind!==(type===10?'river':'canal')))continue;
         const distance=Math.hypot(...c.focus);
         if(distance<best){nearest=c.focus;best=distance;}
       }
@@ -56,7 +53,7 @@ function destination(type){
   }
   return visits.get(type)??[0,0];
 }
-let center=[...destination(10)], zoom=1, scale=1, pending=false;
+let center=waterView('canal'), zoom=.75, scale=1, pending=false;
 const ink={collector:'#9dc5d4',spine:'#abcfe0',boulevard:'#abcfe0',local:'#b3bbb2',alley:'#8c968c',passage:'#d9a0d1',
   arterial:'#f4d08c',quay:'#6ee3d2',promenade:'#6ee3d2',bridge:'#fff0bf'};
 const widths={alley:.004,passage:.004,local:.006,collector:.011,spine:.025,boulevard:.021,arterial:.021,quay:.021,promenade:.012,bridge:.016};
@@ -85,7 +82,7 @@ function draw(){
     for(const c of visible){
       if(!c.dryPlots){
         const radius=Math.max(...c.polygon.map(p=>Math.hypot(...p))),[u,v]=c.center;
-        c.dryPlots=plan.water.dryPlots(plan.layout(c).plots,c.center,plan.water.region(u-radius,v-radius,u+radius,v+radius).reserve);
+        c.dryPlots=plan.water.dryPlots(plan.layout(c).plots,c.center,plan.reserves(c,plan.water.region(u-radius,v-radius,u+radius,v+radius)));
       }
       for(const p of c.dryPlots){
         ctx.fillStyle=plotInk[p.kind];polygon(p.points);
@@ -100,6 +97,15 @@ function draw(){
       z.points.forEach(([u,v],i)=>i?ctx.lineTo(x(u),y(v)):ctx.moveTo(x(u),y(v)));ctx.closePath();
     }
     ctx.fillStyle=kind==='river'?'#247b92':'#57b5ba';ctx.fill();
+  }
+  const inspectingCanal=selector.value==='canal';
+  const mouthX=x(exampleCanal.mouth[0]),mouthY=y(exampleCanal.mouth[1]);
+  const endX=x(exampleCanal.tip[0]),endY=y(exampleCanal.tip[1]);
+  if(inspectingCanal){
+    // Keep the selected branch legible at regional zoom. Crossings still draw above it.
+    ctx.beginPath();ctx.moveTo(mouthX,mouthY);ctx.lineTo(endX,endY);
+    ctx.strokeStyle='#163f4b';ctx.lineWidth=Math.max(5,2*exampleCanal.half*scale+2);ctx.stroke();
+    ctx.strokeStyle='#57b5ba';ctx.lineWidth=Math.max(3,2*exampleCanal.half*scale);ctx.stroke();
   }
   for(const k of cells.keys())if(!keep.has(k))cells.delete(k);
   const loaded=[], chunkKeys=new Set();
@@ -143,8 +149,18 @@ function draw(){
   for(const c of visible){
     if(!c.focus)continue;
     const u=x(c.focus[0]),v=y(c.focus[1]),ww=ctx.measureText(c.name).width+12;
+    if(inspectingCanal && u+ww/2>Math.min(mouthX,endX)-40 && u-ww/2<Math.max(mouthX,endX)+40
+      && v>Math.min(mouthY,endY)-14 && v<Math.max(mouthY,endY)+35)continue;
     if(u<ww/2||u>w-ww/2||v<12||v>h-12||labels.some(l=>Math.abs(l.v-v)<22 && Math.abs(l.u-u)<(ww+l.ww)/2+2))continue;
     ctx.fillStyle='#203033e8';ctx.fillRect(u-ww/2,v-10,ww,20);ctx.fillStyle='#fff6df';ctx.fillText(c.name,u,v);labels.push({u,v,ww});
+  }
+  if(inspectingCanal){
+    for(const [p,name] of [[exampleCanal.mouth,'Canal mouth'],[exampleCanal.tip,'Inland end']]){
+      const u=x(p[0]),v=y(p[1]),width=ctx.measureText(name).width+10;
+      ctx.fillStyle='#f5fbf4';ctx.beginPath();ctx.arc(u,v,3,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#123944';ctx.fillRect(u-width/2,v+7,width,18);
+      ctx.fillStyle='#f5fbf4';ctx.fillText(name,u,v+16);
+    }
   }
   const bar=scale*100/640;
   ctx.fillStyle='#192c30';ctx.fillRect(8,h-27,bar+12,22);
@@ -155,8 +171,8 @@ function setZoom(value){zoom=Math.max(.44,Math.min(2.6,value));document.querySel
 document.querySelector('#in').onclick=()=>setZoom(zoom*1.4);document.querySelector('#out').onclick=()=>setZoom(zoom/1.4);
 function visit(){
   const choice=selector.value;
-  if(choice==='canal'||choice==='harbor'){center=waterView(choice);setZoom(choice==='harbor'?.67:2.2);}
-  else {center=[...destination(Number(choice))];setZoom(1);}
+  if(choice==='canal'||choice==='harbor'){center=waterView(choice);setZoom(choice==='harbor'?.67:.75);}
+  else {center=[...destination(choice==='canal-frontage'?choice:Number(choice))];setZoom(1);}
 }
 selector.onchange=visit;document.querySelector('#home').onclick=visit;
 document.querySelector('#lots').onchange=redraw;

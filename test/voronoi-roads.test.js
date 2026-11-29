@@ -77,14 +77,21 @@ test('only bridge decks occupy water; quay and promenade follow the banks',()=>{
       for(const t of [.1,.5,.9]){
         const p=[x+road.a[0]*(1-t)+road.b[0]*t,y+road.a[1]*(1-t)+road.b[1]*t];
         if(road.kind!=='bridge')assert.equal(plan.water.wet(...p),null,road.kind+' at '+p);
-        if(['quay','promenade'].includes(road.kind))assert.ok(Math.abs(plan.water.bankInfo(...p).distance-.028)<.002);
+        if(road.kind==='quay')assert.ok(Math.abs(plan.water.bankInfo(...p).distance-.028)<.002);
+        if(road.kind==='promenade' && Math.abs(plan.water.bankInfo(...p).distance-.028)>=.002){
+          const canals=plan.water.region(p[0]-.03,p[1]-.03,p[0]+.03,p[1]+.03).canals;
+          assert.ok(canals.some(c=>c.banks.some(({a,b})=>{
+            const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy)));
+            return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)<1e-7;
+          })));
+        }
       }
     }
   }
   for(const kind of ['quay','promenade','bridge'])assert.ok(kinds.has(kind));
   const region=plan.water.region(-2,-7,4,7);
   const widths=region.water.filter(z=>z.kind==='river').map(z=>z.points[1][0]-z.points[0][0]);
-  assert.ok(Math.max(...widths)*640>800 && Math.min(...widths)*640<300);
+  assert.ok(Math.max(...widths)*640>800 && Math.min(...widths)*640>500);
   for(const z of region.water.filter(z=>z.kind==='canal')){
     const width=(z.points[3][1]-z.points[0][1])*640;
     assert.ok(width>4 && width<9);
@@ -106,7 +113,7 @@ test('all district layouts supply the requested streets and parcel reservations 
     if(c.type===3)assert.ok(roads.every(r=>r.kind==='local'||r.kind==='alley'));
     if(c.type===4)assert.ok(roads.every(r=>r.kind==='collector'));
     const [x,y]=c.center,r=Math.max(...c.polygon.map(p=>Math.hypot(...p)));
-    const land=plan.water.dryPlots(plots,c.center,plan.water.region(x-r,y-r,x+r,y+r).reserve);
+    const land=plan.water.dryPlots(plots,c.center,plan.reserves(c,plan.water.region(x-r,y-r,x+r,y+r)));
     for(const plot of land){
       const center=plot.points.reduce((a,p)=>[a[0]+p[0]/plot.points.length,a[1]+p[1]/plot.points.length],[0,0]);
       assert.equal(plan.water.wet(...center),null);
@@ -116,4 +123,47 @@ test('all district layouts supply the requested streets and parcel reservations 
   const required=[['alley','boulevard','lot'],['spine','alley','lot'],['plaza','lot'],['alley','lot'],
     ['collector','slab'],['lot'],['park','plaza','lot'],['boulevard','plaza','lot'],['passage','hub','lot'],['lot'],['lot']];
   required.forEach((list,type)=>list.forEach(kind=>assert.ok(kinds.get(type)?.has(kind),type+' lacks '+kind)));
+});
+test('wide rivers continue through streaming boundaries; lateral canals open into a river and finish on land',()=>{
+  for(const seed of [3,29,72,201]){
+    const w=factory(seed).water;
+    for(const offset of [-40,0,50]){
+      const survey=w.region(-6,offset-2,7,offset+2);
+      for(const z of survey.water.filter(z=>z.kind==='river')){
+        const [a,b,c,d]=z.points;
+        assert.ok((b[0]-a[0])*640>500);
+        const next=w.region(c[0]-.01,c[1],c[0]+.01,c[1]+.125);
+        assert.ok(next.water.some(s=>s.kind==='river' && s.points[0][0]===d[0] && s.points[0][1]===d[1] && s.points[1][0]===c[0]));
+      }
+      assert.ok(survey.canals.length>0);
+      for(const canal of survey.canals){
+        const [x,y]=canal.mouth,[u,v]=canal.tip,sign=Math.sign(u-x);
+        assert.equal(w.wet(x-sign*.02,y-sign*.02*canal.slope),'river');
+        for(const t of [.01,.25,.5,.75,.99])assert.equal(w.wet(x+(u-x)*t,y+(v-y)*t),'canal');
+        assert.equal(w.wet(u+sign*.025,v+sign*.025*canal.slope),null);
+        const endPatch=w.region(u-.01,v-.01,u+.01,v+.01);
+        assert.ok(endPatch.canals.some(c=>c.mouth[0]===x && c.tip[0]===u));
+      }
+    }
+  }
+});
+test('specialist districts require the right bank and other districts can retain either waterfront',()=>{
+  const plan=factory(72),seen=new Set();
+  for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){
+    const c=plan.district(i,j),[x,y]=c.center;
+    if(!c.focus)continue;
+    const local=p=>[p[0]-x,p[1]-y];
+    const inside=p=>c.edges.every(({p:a,q:b})=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])>=-1e-8);
+    const patch=plan.water.region(x-1.2,y-1.2,x+1.2,y+1.2);
+    for(const [kind,lines] of [['river',patch.quays],['canal',patch.canalBanks]]){
+      const contact=lines.some(l=>[0,.25,.5,.75,1].some(t=>inside(local(l.shoreA.map((n,k)=>n+(l.shoreB[k]-n)*t)))));
+      if(contact)seen.add((c.type<9?'ordinary':String(c.type))+'-'+kind);
+    }
+    if(c.type===9)assert.equal(c.frontageKind,'river');
+    if(c.type===10){
+      seen.add('commercial-selected-'+c.frontageKind);
+      assert.equal(plan.water.wet(...c.focus),null);
+    }
+  }
+  for(const k of ['9-river','ordinary-river','ordinary-canal','commercial-selected-canal','commercial-selected-river'])assert.ok(seen.has(k),k);
 });

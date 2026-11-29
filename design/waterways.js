@@ -9,8 +9,8 @@ function meridianWaterways(hash, noise) {
     const phase=hash(r,0,70)*2*Math.PI;
     const x=r*riverPitch+.9+.65*Math.sin(.98*y+phase)+.85*(noise(r,y*.30,71)-.5)
       +.18*Math.sin(2.1*y+phase);
-    const harbor=(1+Math.cos(y*.79+phase))*.5;
-    const half=.13+.62*harbor**3+.10*noise(r,y*.65,72);
+    // A broad perennial trunk throughout. Harbor reaches vary over kilometers.
+    const half=.45+.45*noise(r,y*.20,72)+.07*noise(r,y*.57,75);
     const banks=[x-half*(.95+.19*noise(r,y*.9,73)),x+half*(.95+.19*noise(r,y*.9,74))];
     if(sections.size>2048)sections.clear();
     sections.set(key,banks);return banks;
@@ -24,12 +24,32 @@ function meridianWaterways(hash, noise) {
     const dy=Math.abs(before-after)<1e-8?0:(intercept(after)-intercept(before))/(before-after);
     return [intercept(before)+before*dy,y+dy];
   }
-  function canal(row,x) {
-    const k=Math.floor(x/3),t=x/3-k;
-    return row*canalPitch+.65+.55*(hash(row,0,81)-.5)
-      +lerp(hash(k,row,82)-.5,hash(k+1,row,82)-.5,t)*.48;
+  // Each strip between two rivers owns one finite lateral cut per row. Opposite
+  // banks pick their own mouth stations, so a canal never reads as a through-river.
+  const branches=new Map(),canalSetback=.016;
+  function branch(gap,row) {
+    const key=gap+','+row;
+    if(branches.has(key))return branches.get(key);
+    const east=hash(gap,row,80)<.5,sign=east?1:-1,r=east?gap:gap+1;
+    const y=Math.round((row*canalPitch+.52+1.10*hash(gap,row,81))/step)*step;
+    const x=section(r,y)[east?1:0], landAcross=section(east?r+1:r-1,y)[east?0:1];
+    const length=Math.min(.82+1.22*hash(gap,row,82),Math.abs(landAcross-x)*.45);
+    const slope=(hash(gap,row,83)-.5)*.34;
+    const half=(.0035+.003*hash(gap,row,86))*Math.hypot(1,slope);
+    const mouth=[x,y],tip=[x+sign*length,y+sign*length*slope];
+    // Overlap the parent river slightly to keep both corners of the mouth open.
+    const start=x-sign*.04,left=Math.min(start,tip[0]),right=Math.max(start,tip[0]);
+    const lineY=u=>y+(u-x)*slope;
+    function ribbon(h,extension=0){
+      const a=east?left:left-extension,b=east?right+extension:right;
+      return polygon('canal',[[a,lineY(a)-h],[b,lineY(b)-h],[b,lineY(b)+h],[a,lineY(a)+h]]);
+    }
+    const water=ribbon(half),reserve=ribbon(half+canalSetback*Math.hypot(1,slope),canalSetback);
+    const banks=[[0,1],[2,3],[east?1:3,east?2:0]].map(([a,b])=>({a:reserve.points[a],b:reserve.points[b],shoreA:water.points[a],shoreB:water.points[b]}));
+    const result={river:r,mouth,tip,slope,half,water,reserve,banks};
+    if(branches.size>512)branches.clear();
+    branches.set(key,result);return result;
   }
-  const canalHalf=row=>.0035+.003*hash(row,0,83);
   function polygon(kind,points) {
     return {kind,points,minX:Math.min(...points.map(p=>p[0])),maxX:Math.max(...points.map(p=>p[0])),
       minY:Math.min(...points.map(p=>p[1])),maxY:Math.max(...points.map(p=>p[1]))};
@@ -58,11 +78,15 @@ function meridianWaterways(hash, noise) {
   }
   function wet(x,y) {
     if(bankInfo(x,y).distance<=0) return 'river';
-    const row=Math.round((y-.65)/canalPitch);
-    return Math.abs(y-canal(row,x))<=canalHalf(row)?'canal':null;
+    const row=Math.floor(y/canalPitch),gap=Math.floor((x-.9)/riverPitch);
+    for(let g=gap-1;g<=gap+1;g++){
+      const c=branch(g,row);
+      if(touches(c.water,x,y,x,y) && Math.abs(y-c.mouth[1]-(x-c.mouth[0])*c.slope)<=c.half)return 'canal';
+    }
+    return null;
   }
   function region(l,t,r,b) {
-    const water=[],reserve=[],quays=[],bridges=[];
+    const water=[],reserve=[],quays=[],bridges=[],canalBanks=[],canalReserve=[],canals=[];
     for(let id=Math.ceil((l-3.5)/riverPitch);id<=Math.floor((r+2)/riverPitch);id++) {
       for(let k=Math.floor(t/step)-1;k<=Math.ceil(b/step);k++){
         const y=k*step,yn=y+step,a=section(id,y),n=section(id,yn);
@@ -72,21 +96,21 @@ function meridianWaterways(hash, noise) {
         const strip=polygon('river',q);
         if(!touches(strip,l,t,r,b))continue;
         reserve.push(strip);
-        for(const [a,b] of [[q[0],q[3]],[q[1],q[2]]])quays.push({a,b});
+        for(const [a,b] of [[0,3],[1,2]])quays.push({a:q[a],b:q[b],shoreA:w.points[a],shoreB:w.points[b]});
         // Crossing stations are shared by both banks and repeat roughly every 960 m.
         const seat=(k-Math.floor(hash(id,0,84)*12))%12===0;
         if(seat && !wet(...q[0]) && !wet(...q[1]))bridges.push({a:q[0],b:q[1]});
       }
     }
-    for(let row=Math.ceil((t-1.2)/canalPitch);row<=Math.floor((b-.1)/canalPitch);row++){
-      const h=canalHalf(row);
-      for(let k=Math.floor(l/3);k<=Math.floor(r/3);k++){
-        const x=k*3, y=canal(row,x),yn=canal(row,x+3);
-        const w=polygon('canal',[[x,y-h],[x+3,yn-h],[x+3,yn+h],[x,y+h]]);
-        if(touches(w,l,t,r,b)){water.push(w);reserve.push(w);}
+    for(let row=Math.floor(t/canalPitch);row<=Math.floor(b/canalPitch);row++){
+      for(let gap=Math.floor((l-.9)/riverPitch)-1;gap<=Math.floor((r-.9)/riverPitch)+1;gap++){
+        const c=branch(gap,row);
+        if(!touches(c.reserve,l,t,r,b))continue;
+        canals.push(c);canalReserve.push(c.reserve);canalBanks.push(...c.banks);
+        if(touches(c.water,l,t,r,b)){water.push(c.water);reserve.push(c.water);}
       }
     }
-    return {water,reserve,quays,bridges};
+    return {water,reserve,quays,bridges,canalBanks,canalReserve,canals};
   }
   function interval(a,b,points) {
     let lo=0,hi=1;
