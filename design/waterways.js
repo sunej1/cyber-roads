@@ -188,5 +188,5 @@ function meridianWaterways(hash, noise) {
     const k=Math.floor(y/step),t=y/step-k;
     return [1,0].map((side,i)=>lerp(section(strip+i,k*step)[side],section(strip+i,(k+1)*step)[side],t));
   }
-  return {region,wet,bankInfo,stripBanks,drySegments,dryPlots};
+  return {riverPitch,region,wet,bankInfo,stripBanks,drySegments,dryPlots};
 }

@@ -216,7 +216,7 @@ test('rounded boundaries match their neighbor, reconnect local streets and prote
   assert.ok(contacts>0);
 });
 
-test('the elevated study follows two distinct rail corridors across one bridge-led expressway',()=>{
+test('each central rail corridor crosses the bridge-led expressway with dry ramps and tower setbacks',()=>{
   const makeTransit=runInNewContext(readFileSync(new URL('../design/elevated-study.js',import.meta.url),'utf8')+';meridianTransitStudy');
   const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   function gap(p,a,b){
@@ -226,7 +226,9 @@ test('the elevated study follows two distinct rail corridors across one bridge-l
   }
   for(const smoothing of [false,true]){
     const plan=factory(72,smoothing);
-    const {rails,stations,highway,bridge,ramps,crossings,pylons,reservations}=makeTransit(plan);
+    const network=makeTransit(plan),{rails,stations,highways:[highway],bridge,ramps}=network.section(0,0);
+    const {crossings:allCrossings,pylons,reservations}=network.region(-6,-6,8,6);
+    const crossings=allCrossings.filter(c=>c.highway===highway.id && c.p[0]>bridge.b[0]);
     const water=plan.water.region(-8,-9,11,9),rivers=water.water.filter(z=>z.kind==='river');
     assert.equal(rails.length,2);
     assert.equal(crossings.length,2);
@@ -264,5 +266,42 @@ test('the elevated study follows two distinct rail corridors across one bridge-l
       const p=r.points.at(-1),x=Math.floor(p[0]),y=Math.floor(p[1]),local=[p[0]-x,p[1]-y];
       assert.ok(plan.groundChunk(x,y).some(s=>s.kind==='arterial' && gap(local,s.a,s.b)<1e-7),'ramp foot misses ground street');
     }
+  }
+});
+
+test('distant river strips have continuous rail in either load order and independently discoverable expressways',()=>{
+  const makeTransit=runInNewContext(readFileSync(new URL('../design/elevated-study.js',import.meta.url),'utf8')+';meridianTransitStudy');
+  for(const [strip,row] of [[-18,-11],[145,87]]){
+    const plan=factory(72),network=makeTransit(plan),cold=makeTransit(factory(72));
+    const y=row*12,sections=[row-1,row,row+1].map(r=>network.section(strip,r));
+    const roads=sections.flatMap(s=>s.highways);
+    assert.ok(roads.length>=1);
+    assert.equal(new Set(roads.map(h=>h.id)).size,roads.length);
+    for(const road of roads){
+      const p=road.points[Math.floor(road.points.length/2)];
+      const view=cold.region(p[0]-.01,p[1]-.01,p[0]+.01,p[1]+.01);
+      assert.deepEqual(view.highways.find(h=>h.id===road.id)?.points,road.points);
+      assert.ok(view.reservations(...p,...p).length>0);
+    }
+    for(let index=0;index<2;index++){
+      for(let k=1;k<sections.length;k++){
+        const before=sections[k-1].rails[index].points,after=sections[k].rails[index].points;
+        assert.deepEqual(before.at(-1),after[0]);
+        assert.ok(near(before.at(-2)[0],after[1][0]) && near(after[0][0],after[1][0]));
+        assert.ok(before.at(-2)[1]<after[0][1] && after[1][1]>after[0][1]);
+      }
+      const line=sections[1].rails[index];
+      for(const [x,y] of line.points){
+        const [a,b]=plan.water.stripBanks(strip,y),middle=(a+b)/2;
+        assert.ok(index===0?x>a && x<middle:x>middle && x<b);
+      }
+      assert.deepEqual(cold.section(strip,row).rails[index].points,line.points);
+    }
+    const adjacent=network.section(strip+1,row);
+    assert.ok(adjacent.rails[0].points[0][0]>sections[1].rails[1].points[0][0]);
+    const p=sections[1].rails[0].points[0];
+    assert.equal(p[1],y-6);
+    const seam=cold.region(p[0]-.05,p[1]-.05,p[0]+.05,p[1]+.05);
+    assert.ok([sections[0],sections[1]].every(s=>seam.rails.some(l=>l.id===s.rails[0].id)));
   }
 });
