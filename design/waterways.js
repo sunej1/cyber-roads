@@ -138,7 +138,7 @@ function meridianWaterways(hash, noise) {
     for(let k=1;k<knots.length;k++){
       const lo=knots[k-1],hi=knots[k];if(hi-lo<1e-9)continue;
       const mid=(lo+hi)/2,inside=cuts.filter(c=>c.range[0]<mid && c.range[1]>mid);
-      if(!inside.length || (canBridge && inside.every(c=>c.kind==='canal')))emit(pt(lo),pt(hi),inside.length>0);
+      if(!inside.length || (canBridge && (canBridge==='all' || inside.every(c=>c.kind==='canal'))))emit(pt(lo),pt(hi),inside.length>0);
     }
   }
   function dryPlots(plots,center,zones) {

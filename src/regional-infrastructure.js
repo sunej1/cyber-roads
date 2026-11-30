@@ -1,3 +1,4 @@
+import {streetHeight, sidewalkWidth} from './street-profile.js';
 // Clip to the streamed square in centreline space. Interpolate the bend normals at the cut
 // so both tiles meet at exactly the same sloping deck and guardrail cross-section.
 function clipLine(a,b,x,z){
@@ -12,10 +13,18 @@ function clipLine(a,b,x,z){
 }
 const lerp=(a,b,t)=>a+(b-a)*t;
 // The quays stop at canal mouths. Clip the surveyed shore against the other waterway first.
-export function quaySpans(x,z,water,unit){
+export function quaySpans(x,z,water,unit,streets){
   const region=water.region(x,z,x+1,z+1),spans=[];
+  const landings=streets.filter(s=>s.kind==='bridge').map(s=>{
+    const w=s.r+sidewalkWidth+.3;
+    const points=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([end,side])=>[
+      x+((end<0?s.ax:s.bx)+end*s.dx*w-side*s.dz*w)/unit,
+      z+((end<0?s.az:s.bz)+end*s.dz*w+side*s.dx*w)/unit]);
+    const xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
+    return {points,minX:Math.min(...xs),maxX:Math.max(...xs),minY:Math.min(...zs),maxY:Math.max(...zs)};
+  });
   for(const [banks,other] of [[region.quays,'canal'],[region.canalBanks,'river']]){
-    const cuts=region.water.filter(zone=>zone.kind===other);
+    const cuts=region.water.filter(zone=>zone.kind===other).concat(landings);
     for(const {shoreA,shoreB,a:land} of banks){
       const dx=shoreB[0]-shoreA[0],dz=shoreB[1]-shoreA[1],len=Math.hypot(dx,dz);
       const sign=(land[0]-shoreA[0])*dz-(land[1]-shoreA[1])*dx>0?1:-1;
@@ -52,7 +61,8 @@ export function buildInfrastructure(x,z,view,roads,water,unit){
       hasTrack=true;
       const point=t=>{
         const distance=lerp(l.chain[i-1],l.chain[i],t);
-        return [(lerp(a[0],b[0],t)-x)*unit,lerp(l.height,l.endHeight??l.height,distance/l.length)+.35,
+        const end=l.kind==='ramp' && l.endHeight===0 ? streetHeight : (l.endHeight??l.height)+.35;
+        return [(lerp(a[0],b[0],t)-x)*unit,lerp(l.height+.35,end,distance/l.length),
           (lerp(a[1],b[1],t)-z)*unit,lerp(miters[i-1][0],miters[i][0],t),lerp(miters[i-1][1],miters[i][1],t),distance*unit];
       };
       spans.push({kind:l.kind,width:l.width,a:point(range[0]),b:point(range[1])});
@@ -87,14 +97,16 @@ export function buildInfrastructure(x,z,view,roads,water,unit){
       const p=vertex(t,side*(width/2-.5),height+.35);
       if(inside([p[0],p[2]]))signs.push([(p[0]-x)*unit,p[1],(p[2]-z)*unit,Math.atan2(n[1]*side,-n[0]*side)]);
     }
-    for(const t of [0,1]){
-      const inward=t===0?1:-1;
+    // Anchor the towers inside the river, beyond the surface quay roads.
+    const inset=Math.min(.14,55/len);
+    for(const [t,inward] of [[inset,1],[1-inset,-1]]){
       for(const side of [-1,1]){
         const off=side*shoulder;
         brace(vertex(t,off+side*3,-2),vertex(t,off,top),3.1,'tower');
         brace(vertex(t,off+side*3,-2),vertex(t,off+side*2.7,4),5,'footing');
+        brace(vertex(t,off,top-3),vertex(t-inward*inset,side*(width/2),height+.8),.54,'stay');
         for(const reach of [.12,.23,.34,.45]){
-          brace(vertex(t,off,top-(.45-reach)*26),vertex(t+inward*reach,side*(width/2),height+.8),.54,'stay');
+          brace(vertex(t,off,top-(.45-reach)*26),vertex(t+inward*reach*(1-2*inset),side*(width/2),height+.8),.54,'stay');
         }
       }
       brace(vertex(t,-shoulder,top-11),vertex(t,0,top-2),1.5,'strut');
@@ -145,9 +157,48 @@ export function buildInfrastructure(x,z,view,roads,water,unit){
   }
   for(const s of roads)if(s.kind==='bridge'){
     const a=s.a.map(n=>n*unit),b=s.b.map(n=>n*unit),n=normal(a,b);
-    spans.push({kind:'bridge',width:(s.width??.016)*unit,a:[a[0],.55,a[1],...n,0],b:[b[0],.55,b[1],...n,Math.hypot(b[0]-a[0],b[1]-a[1])]});
+    const shore=water.region(x,z,x+1,z+1);
+    water.drySegments([x+s.a[0],z+s.a[1]],[x+s.b[0],z+s.b[1]],shore.water,'all',(p,q,wet)=>{
+      if(!wet)return;
+      const end=v=>[(v[0]-x)*unit,streetHeight,(v[1]-z)*unit,...n,Math.hypot((v[0]-x)*unit-a[0],(v[1]-z)*unit-a[1])];
+      spans.push({kind:'bridge',width:(s.width??.016)*unit+2*sidewalkWidth,a:end(p),b:end(q)});
+    });
   }
   return {spans,supports,stations,trains,braces,lamps,signs};
+}
+
+// Piers carry the deck from the verges when its centreline runs over a ground street.
+export function clearStreetFixtures(tile,streets,x,z,unit,water,view){
+  const gap=(u,v,s)=>{
+    const t=Math.max(0,Math.min(s.len,(u-s.ax)*s.dx+(v-s.az)*s.dz));
+    return Math.hypot(u-s.ax-s.dx*t,v-s.az-s.dz*t)-s.r;
+  };
+  tile.lamps=tile.lamps.filter(([u,h,v])=>h>1 || streets.every(s=>
+    s.kind==='passage' || s.kind==='promenade' || gap(u,v,s)>.45));
+  const lowerDecks=[];
+  for(const line of [...view.highways,...view.ramps])for(let i=1;i<line.points.length;i++){
+    const a=line.points[i-1],b=line.points[i],ax=(a[0]-x)*unit,az=(a[1]-z)*unit;
+    const dx=(b[0]-a[0])*unit,dz=(b[1]-a[1])*unit,len=Math.hypot(dx,dz);
+    if(len)lowerDecks.push({ax,az,dx:dx/len,dz:dz/len,len,r:line.width/2});
+  }
+  tile.supports=tile.supports.flatMap(p=>{
+    const [u,h,v,w,yaw]=p,clear=(a,b)=>streets.every(s=>gap(a,b,s)>sidewalkWidth+w*1.6);
+    if(clear(u,v))return [p];
+    if(h<8)return [];
+    const cs=Math.cos(yaw),sn=Math.sin(yaw),feet=[];
+    for(const side of [-1,1]){
+      let foot;
+      for(const radius of [7,11,15,19])for(const along of [0,-8,8,-14,14,-18,18]){
+        if(foot)break;
+        const a=u+side*cs*radius+sn*along,b=v-side*sn*radius+cs*along;
+        if(!clear(a,b) || water.wet(x+a/unit,z+b/unit) || (h>30 && lowerDecks.some(s=>gap(a,b,s)<w*1.6)))continue;
+        foot=[a,h,b,w,yaw];
+        tile.braces.push({kind:'pierCap',a:[a,h-1,b],b:[u,h-1,v],w:2});
+        feet.push(foot);
+      }
+    }
+    return feet;
+  });
 }
 
 // The elevation of a ramp varies along the span. Reserve the moving train envelope above its guideway.
@@ -160,8 +211,11 @@ export function blocksFlight(tile,x,y,z){
     const dx=b[0]-a[0],dz=b[2]-a[2],length=dx*dx+dz*dz;
     const t=length?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[2])*dz)/length)):0;
     const h=lerp(a[1],b[1],t);
-    if(y<h+(kind==='skytrain'?5:1)+margin && y>h-(kind==='skytrain'?4.2:2.7)-margin &&
-       Math.hypot(x-a[0]-t*dx,z-a[2]-t*dz)<pad)return true;
+    const lateral=Math.hypot(x-a[0]-t*dx,z-a[2]-t*dz);
+    let aboveDeck=lateral>width/2-margin ? .76 : .12;
+    if(kind==='skytrain')aboveDeck=5;
+    if(kind==='quaywall')aboveDeck=.14;
+    if(y<h+aboveDeck+margin && y>h-(kind==='skytrain'?4.2:2.7)-margin && lateral<pad)return true;
   }
   for(const {a,b,w} of tile.braces){
     const pad=margin+w*.7;

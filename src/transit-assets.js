@@ -6,6 +6,7 @@ import asphaltColor from './assets/ground/asphalt-color.jpg';
 import asphaltNormal from './assets/ground/asphalt-normal.jpg';
 import asphaltRough from './assets/ground/asphalt-rough.jpg';
 import pavingColor from './assets/ground/pavers-color.jpg';
+import pavingNormal from './assets/ground/pavers-normal.jpg';
 import gravelColor from './assets/ground/gravel-color.jpg';
 import yardColor from './assets/transit/yard-color.jpg';
 import grassColor from './assets/ground/turf.webp';
@@ -43,11 +44,38 @@ stone.onBeforeCompile=s=>{
   `);
 };
 const pavers=scan(pavingColor,true),gravel=scan(gravelColor,true),turf=scan(grassColor,true),yard=scan(yardColor,true);
+const streetFinishes=[
+  asphalt.clone(),new THREE.MeshStandardMaterial({map:pavers,normalMap:scan(pavingNormal),normalScale:new THREE.Vector2(.48,.48),roughness:.88}),
+  new THREE.MeshStandardMaterial({color:'#a6a39b',roughness:.9}),
+  new THREE.MeshLambertMaterial({color:'#d6b065'}),new THREE.MeshLambertMaterial({color:'#e4e1ce'}),
+];
+streetFinishes[0].vertexColors=false;
+export function streetMaterials(mask,unit){
+  return streetFinishes.map((finish,i)=>{
+    const m=finish.clone();m.side=THREE.DoubleSide;
+    if(i>=3){m.polygonOffset=true;m.polygonOffsetFactor=-1;m.polygonOffsetUnits=-1;}
+    // Use the same overhead-deck shadow as the adjacent terrain at the exact world position.
+    m.customProgramCacheKey=()=>'regional-street-'+i;
+    m.onBeforeCompile=s=>{
+      s.uniforms.groundMask={value:mask};
+      s.vertexShader='varying vec2 groundUv;\n'+s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n groundUv=position.xz/'+unit.toFixed(1)+';');
+      s.fragmentShader='varying vec2 groundUv; uniform sampler2D groundMask;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        ${i<2?'float grey=dot(diffuseColor.rgb,vec3(.21,.72,.07)); diffuseColor.rgb=mix(vec3(grey),diffuseColor.rgb,.33);':''}
+        ${i===1?'diffuseColor.rgb*=1.58;':''}
+        float coverage=texture2D(groundMask,groundUv).a;
+        if(coverage>.42) diffuseColor.rgb*=mix(.43,1.,smoothstep(.60,1.,coverage));
+      `);
+    };
+    return m;
+  });
+}
 export function groundMaterial(mask){
   const m=new THREE.MeshLambertMaterial({map:mask,alphaTest:.4});
   m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{road:{value:asphalt.map},pavers:{value:pavers},gravel:{value:gravel},yard:{value:yard},turf:{value:turf}});
-    s.fragmentShader='uniform sampler2D road,pavers,gravel,yard,turf;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+    Object.assign(s.uniforms,{pavers:{value:pavers},gravel:{value:gravel},yard:{value:yard},turf:{value:turf}});
+    s.fragmentShader='uniform sampler2D pavers,gravel,yard,turf;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       vec4 weights=texture2D(map,vMapUv);
       vec2 uv=vMapUv*80.;
       vec3 aggregate=texture2D(gravel,uv).rgb;
@@ -58,9 +86,6 @@ export function groundMaterial(mask){
       float soil=dot(earth,vec3(.21,.72,.07));
       vec3 base=mix((vec3(soil)*.77+earth*.23)*(.52+grit*1.2)+aggregate*.79,lawn*1.24,weights.b);
       base=mix(base,texture2D(pavers,uv*2.).rgb,weights.g);
-      vec3 asphalt=texture2D(road,uv*2.).rgb;
-      vec3 marking=vec3(.67,.53,.30)*(.78+asphalt.g);
-      base=mix(base,mix(mix(vec3(asphalt.g),asphalt,.30)*1.32,marking,weights.g),weights.r);
       float patina=texture2D(gravel,uv*.125).g;
       diffuseColor.rgb*=base*(.83+patina*.67)*mix(.43,1.,smoothstep(.60,1.,weights.a));
       diffuseColor.a*=weights.a;

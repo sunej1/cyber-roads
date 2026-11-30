@@ -1,9 +1,11 @@
-import { buildInfrastructure, quaySpans } from './regional-infrastructure.js';
+import { buildInfrastructure, clearStreetFixtures, quaySpans } from './regional-infrastructure.js';
 import { cell, colors, plan, transit, unit } from './regional-plan.js';
 
-const roadWidths={alley:.004,passage:.004,local:.006,collector:.011,spine:.025,boulevard:.021,arterial:.021,quay:.021,promenade:.012,bridge:.016};
+import { buildStreets, neighborhood } from './street-surfaces.js';
+import { roadWidths } from './street-profile.js';
+
 const paving={lot:'#c0b7a3',slab:'#afa999',park:'#899e77',plaza:'#c9bba2',hub:'#9eafa7'};
-// Physical tiles encode asphalt, paving and turf weights. Yellow on asphalt marks lane paint.
+// Parcels use the green and blue channels for paving and turf.
 const surfaces={lot:'#09100e',slab:'#09880a',park:'#0013e5',plaza:'#00f807',hub:'#00e20e'};
 const groundChunks=new Map(),regions=new Map();
 function ground(x,z){
@@ -59,7 +61,7 @@ function drawSurface(ctx,bounds,view,physical){
   }
   ctx.fill();ctx.globalCompositeOperation='source-over';
   ctx.lineCap='round';ctx.lineJoin='round';
-  if(detailed){
+  if(!physical && detailed){
     const groups=new Map();
     for(let x=Math.floor(left);x<Math.ceil(right);x++)for(let z=Math.floor(top);z<Math.ceil(bottom);z++){
       for(const s of ground(x,z)){
@@ -69,15 +71,14 @@ function drawSurface(ctx,bounds,view,physical){
         path.moveTo(x+s.a[0],z+s.a[1]);path.lineTo(x+s.b[0],z+s.b[1]);
       }
     }
-    for(const {kind,width,path} of groups.values()){
-      const foot=kind==='passage'||kind==='promenade';
-      ctx.lineWidth=width+(physical ? .004 : .0025);ctx.strokeStyle=physical?'#00ff00':'#a6a79c';ctx.stroke(path);
-      ctx.lineWidth=width;ctx.strokeStyle=physical?(foot?'#00ff00':'#ff0000'):foot?'#d3c8ac':kind==='alley'?'#888b81':'#626a69';ctx.stroke(path);
-      if(['arterial','boulevard','spine','collector','quay','bridge'].includes(kind)){
-        ctx.setLineDash([.012,.014]);ctx.lineWidth=physical ? .0009 : .0014;ctx.strokeStyle=physical?'#ffff00':'#e0c99c';ctx.stroke(path);ctx.setLineDash([]);
-      }
+    for(const {width,path} of groups.values()){
+      ctx.lineWidth=width+.0025;ctx.strokeStyle='#a6a79c';ctx.stroke(path);
     }
-  }else{
+    for(const pedestrian of [true,false])for(const {kind,width,path} of groups.values()){
+      if((kind==='passage'||kind==='promenade')!==pedestrian)continue;
+      ctx.lineWidth=width;ctx.strokeStyle=pedestrian?'#d3c8ac':'#626a69';ctx.stroke(path);
+    }
+  }else if(!physical){
     ctx.strokeStyle='#e2c39b';ctx.lineWidth=.024;ctx.beginPath();
     for(const {a,b} of hydro.bridges){ctx.moveTo(...a);ctx.lineTo(...b);}ctx.stroke();
   }
@@ -109,8 +110,15 @@ self.onmessage=({data})=>{
     const canvas=new OffscreenCanvas(width,height);
     drawSurface(canvas.getContext('2d'),area,view,tile);
     const infrastructure=tile?buildInfrastructure(x,z,view,ground(x,z),plan.water,unit):{};
-    if(tile)infrastructure.spans.push(...quaySpans(x,z,plan.water,unit));
+    const transfer=[];
+    if(tile){
+      const streets=neighborhood(x,z,unit,ground,view.ramps);
+      const mesh=buildStreets(x,z,unit,streets,plan.water.region(...area).water);
+      infrastructure.street=mesh;transfer.push(mesh.position.buffer,mesh.index.buffer);
+      infrastructure.spans.push(...quaySpans(x,z,plan.water,unit,streets));
+      clearStreetFixtures(infrastructure,streets,x,z,unit,plan.water,view);
+    }
     const bitmap=canvas.transferToImageBitmap();
-    self.postMessage({bitmap,...infrastructure},[bitmap]);
+    self.postMessage({bitmap,...infrastructure},[bitmap,...transfer]);
   }catch(e){self.postMessage({error:e.message});}
 };

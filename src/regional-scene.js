@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { texture,box,batch,beam } from './scene-parts.js';
 import { blocksFlight } from './regional-infrastructure.js';
-import { asphalt, cement, metal, stone, lamp, groundMaterial, bridgeSigns, stationAssets, vehicle } from './transit-assets.js';
+import { asphalt, cement, metal, stone, lamp, groundMaterial, streetMaterials, bridgeSigns, stationAssets, vehicle } from './transit-assets.js';
 import { waterSlope } from './water-surface.js';
 import { unit } from './regional-plan.js';
 import { requestRegion,cancelRegion } from './regional-stream.js';
@@ -27,7 +27,7 @@ function deckMesh(spans){
       ribbon(a,b,-.22,.26,.14,.14,'#dfd8bd');ribbon(a,b,-.22,-.22,-.18,.14,'#aea693');continue;
     }
     const rail=kind==='skytrain',bridge=kind==='bridge',w=width/2,depth=rail?3:bridge?1.5:1.4;
-    ribbon(a,b,-w,w,0,0,rail?'#c7c7be':'#d1cebf',rail?0:1);
+    if(!bridge)ribbon(a,b,-w,w,0,0,rail?'#c7c7be':'#d1cebf',rail?0:1);
     ribbon(a,b,-w,w,-depth,-depth,'#a5a8a4');
     for(const sign of [-1,1]){
       const edge=sign*w;
@@ -44,7 +44,7 @@ function deckMesh(spans){
         const core=sign*3.9;
         ribbon(a,b,core-.54,core+.54,.62,.62,'#a8b8b2',2);
         ribbon(a,b,core-.54,core-.54,0,.62,'#5d706d',2);ribbon(a,b,core+.54,core+.54,0,.62,'#5d706d',2);
-      }else{
+      }else if(!bridge){
         ribbon(a,b,edge-sign*1.05,edge-sign*.86,.035,.035,'#e3dfcb',2);
       }
     }
@@ -91,6 +91,16 @@ export function createRegionalCity(scene,origin){
     map.repeat.y=-1;map.offset.y=1;map.anisotropy=4;
     const soil=groundMaterial(map);
     const ground=new THREE.Mesh(floor,soil);ground.position.set(unit/2,0,unit/2);group.add(ground);
+    const roadMaterials=data.street.index.length?streetMaterials(map,unit):[];
+    if(roadMaterials.length){
+      const g=new THREE.BufferGeometry(),points=data.street.position;
+      const uv=new Float32Array(points.length/3*2);
+      for(let i=0,j=0;i<points.length;i+=3){uv[j++]=points[i]/4;uv[j++]=points[i+2]/4;}
+      g.setAttribute('position',new THREE.BufferAttribute(points,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+      g.setIndex(new THREE.BufferAttribute(data.street.index,1));
+      for(const group of data.street.groups)g.addGroup(...group);
+      g.computeVertexNormals();group.add(new THREE.Mesh(g,roadMaterials));
+    }
     if(data.spans.length)group.add(deckMesh(data.spans));
     const pillars=[],columns=[],caps=[],steel=[];
     for(const {a,b,w,kind} of data.braces){
@@ -123,6 +133,7 @@ export function createRegionalCity(scene,origin){
         if(--train.users===0){train.group.removeFromParent();fleet.delete(route.id);}
       }
       group.removeFromParent();group.traverse(o=>{if(o.isInstancedMesh)o.dispose();else if(o.geometry && o.geometry!==floor)o.geometry.dispose();});
+      for(const material of roadMaterials)material.dispose();
       soil.dispose();map.dispose();data.bitmap.close();
     };
     group.position.set(tile.x*unit-origin.x,0,tile.z*unit-origin.z);scene.add(group);
@@ -170,8 +181,8 @@ export function createRegionalCity(scene,origin){
     if(p.y>=90)return false;
     const x=Math.floor(p.x/unit),z=Math.floor(p.z/unit);
     if(!tiles.get('tile/'+x+'/'+z)?.collision)return true;
-    for(let i=Math.floor((p.x-26)/unit);i<=Math.floor((p.x+26)/unit);i++){
-      for(let j=Math.floor((p.z-26)/unit);j<=Math.floor((p.z+26)/unit);j++){
+    for(let i=Math.floor((p.x-36)/unit);i<=Math.floor((p.x+36)/unit);i++){
+      for(let j=Math.floor((p.z-36)/unit);j<=Math.floor((p.z+36)/unit);j++){
         const data=tiles.get('tile/'+i+'/'+j)?.collision;
         if(data && blocksFlight(data,p.x-i*unit,p.y,p.z-j*unit))return true;
       }

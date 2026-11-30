@@ -9,7 +9,9 @@ test('adjacent flight tiles agree on sloping deck seams and preserve vertical fl
   const build=x=>buildInfrastructure(x,0,view,[],{wet:()=>false},640);
   const west=build(-1),east=build(0),left=west.spans[0].b,right=east.spans[0].a;
   assert.equal(left[0],640);assert.equal(right[0],0);assert.deepEqual(left.slice(1),right.slice(1));
-  assert.equal(right[1],10.35);
+  assert.ok(Math.abs(right[1]-10.215)<1e-7);
+  assert.ok(Math.abs(east.spans[0].b[1]-.08)<1e-7);
+  assert.equal(blocksFlight(east,320,5,128),false);
   assert.ok(blocksFlight(east,0,10,128));
   assert.ok(!blocksFlight(east,0,25,128));
   assert.ok(blocksFlight(east,128,12,192)); // Support under the guideway.
