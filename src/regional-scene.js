@@ -1,71 +1,71 @@
 import * as THREE from 'three';
 import { texture,box,batch,beam } from './scene-parts.js';
 import { blocksFlight } from './regional-infrastructure.js';
-import gravelUrl from './assets/ground/gravel-color.jpg';
+import { asphalt, cement, metal, stone, lamp, groundMaterial, bridgeSigns, stationAssets, vehicle } from './transit-assets.js';
 import { waterSlope } from './water-surface.js';
 import { unit } from './regional-plan.js';
 import { requestRegion,cancelRegion } from './regional-stream.js';
 
 const floor=new THREE.PlaneGeometry(unit,unit).rotateX(-Math.PI/2);
-const concrete=new THREE.MeshStandardMaterial({roughness:.9});
-const paint=new THREE.MeshBasicMaterial();
-function grain(){
-  const size=64,data=new Uint8Array(size*size*4);
-  let seed=41;
-  for(let i=0;i<data.length;i+=4){
-    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-    data.fill(193+Math.floor(seed/4294967296*62),i,i+3);data[i+3]=255;
-  }
-  const map=new THREE.DataTexture(data,size,size);map.wrapS=map.wrapT=THREE.RepeatWrapping;map.generateMipmaps=true;
-  map.magFilter=THREE.LinearFilter;map.minFilter=THREE.LinearMipmapLinearFilter;map.needsUpdate=true;return map;
-}
-const grainMap=grain();
-const aggregate=new THREE.TextureLoader().load(gravelUrl);
-aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;aggregate.anisotropy=4;
-const deckMaterial=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,map:grainMap,roughness:.88});
+const hardware=new THREE.MeshStandardMaterial({roughness:.56,metalness:.31});
+const shaft=new THREE.CylinderGeometry(.49,.63,1,8);
+const cap=new THREE.CylinderGeometry(.5,.24,1,4).rotateY(Math.PI/4);
 function deckMesh(spans){
-  const position=[],color=[],uv=[];
-  const tones=new Map();
-  function ribbon(a,b,left,right,y0,y1,tint){
+  const position=[],color=[],uv=[],tones=new Map(),groups=[[],[],[]];
+  function ribbon(a,b,l,r,y0,y1,tint,index=0){
     if(!tones.has(tint))tones.set(tint,new THREE.Color(tint));
-    const c=tones.get(tint);
-    for(const [p,s,h] of [[a,left,y0],[b,right,y1],[b,left,y0],[a,left,y0],[a,right,y1],[b,right,y1]]){
-      position.push(p[0]+p[3]*s,p[1]+h,p[2]+p[4]*s);color.push(c.r,c.g,c.b);uv.push(s/3,p[5]/3);
+    const c=tones.get(tint),start=position.length/3;
+    for(const [p,offset,h] of [[a,l,y0],[b,l,y0],[b,r,y1],[a,r,y1]]){
+      position.push(p[0]+p[3]*offset,p[1]+h,p[2]+p[4]*offset);
+      color.push(c.r,c.g,c.b);uv.push((Math.abs(l-r)<.01?h:offset)/4,p[5]/4);
     }
+    groups[index].push(start,start+1,start+2,start,start+2,start+3);
   }
   for(const {a,b,kind,width} of spans){
+    if(kind==='quaywall'){
+      ribbon(a,b,-.15,2.85,0,0,'#d8d6c4');ribbon(a,b,-.15,-.15,-3,0,'#a39e89');
+      ribbon(a,b,-.22,.26,.14,.14,'#dfd8bd');ribbon(a,b,-.22,-.22,-.18,.14,'#aea693');continue;
+    }
     const rail=kind==='skytrain',bridge=kind==='bridge',w=width/2,depth=rail?3:bridge?1.5:1.4;
-    ribbon(a,b,-w,w,0,0,rail?'#899996':'#545d60');
-    ribbon(a,b,-w,w,-depth,-depth,'#687275');
+    ribbon(a,b,-w,w,0,0,rail?'#c7c7be':'#d1cebf',rail?0:1);
+    ribbon(a,b,-w,w,-depth,-depth,'#a5a8a4');
     for(const sign of [-1,1]){
       const edge=sign*w;
-      ribbon(a,b,edge,edge,-depth,0,'#879293');
-      ribbon(a,b,edge-sign*.22,edge,.72,.72,rail?'#85c6b2':'#cfb79a');
-      ribbon(a,b,edge,edge,0,.72,'#919d99');
+      ribbon(a,b,edge,edge,-depth,0,'#c9ccc5');
+      ribbon(a,b,edge-sign*.54,edge-sign*.23,0,.76,'#c9c7b8');
+      ribbon(a,b,edge-sign*.23,edge,.76,.76,'#ddd8c0');
+      ribbon(a,b,edge,edge,0,.76,'#bfbbad');
+      // Continuous flanges under the slab and a contrasting service duct at the fascia.
+      const web=edge*.73;
+      ribbon(a,b,web,web,-depth-1.12,-depth,'#596966',2);
+      ribbon(a,b,web-.38,web+.38,-depth-1.12,-depth-1.12,'#788480',2);
+      ribbon(a,b,edge+sign*.04,edge+sign*.04,-.8,-.52,rail?'#4f897f':'#a76b47',2);
       if(rail){
-        const beam=sign*3.9;
-        ribbon(a,b,beam-.42,beam+.42,.42,.42,'#b9cbc3');
-        ribbon(a,b,beam-.42,beam-.42,0,.42,'#647878');ribbon(a,b,beam+.42,beam+.42,0,.42,'#647878');
+        const core=sign*3.9;
+        ribbon(a,b,core-.54,core+.54,.62,.62,'#a8b8b2',2);
+        ribbon(a,b,core-.54,core-.54,0,.62,'#5d706d',2);ribbon(a,b,core+.54,core+.54,0,.62,'#5d706d',2);
       }else{
-        ribbon(a,b,edge-sign*1.05,edge-sign*.82,.04,.04,'#f4ead0');
+        ribbon(a,b,edge-sign*1.05,edge-sign*.86,.035,.035,'#e3dfcb',2);
       }
     }
-    if(!rail && !bridge){
-      ribbon(a,b,-.26,-.07,.045,.045,'#e7c780');ribbon(a,b,.07,.26,.045,.045,'#e7c780');
+    if(kind==='expressway'){
+      for(const offset of [-.15,.15])ribbon(a,b,offset-.065,offset+.065,.04,.04,'#e4b86d',2);
+      // Derive dash phase from route chainage, including at curved spans and streamed cuts.
+      const span=b[5]-a[5],point=d=>a.map((v,i)=>THREE.MathUtils.lerp(v,b[i],(d-a[5])/span));
+      for(let d=Math.floor(a[5]/13)*13;d<b[5];d+=13){
+        const lo=Math.max(a[5],d),hi=Math.min(b[5],d+4.8);if(hi<=lo)continue;
+        const start=point(lo),end=point(hi);
+        for(const off of [-5,5])ribbon(start,end,off-.10,off+.10,.05,.05,'#e6e3d5',2);
+      }
     }
   }
-  const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.Float32BufferAttribute(position,3));g.setAttribute('color',new THREE.Float32BufferAttribute(color,3));
-  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();return new THREE.Mesh(g,deckMaterial);
-}
-function vehicle(scene){
-  const g=new THREE.Group(),body=[],glass=[];
-  for(const dz of [-8,8]){
-    body.push([0,0,dz,3.8,2.8,15.5,0,'#dcded2'],[0,-1.1,dz,3.9,.27,15.6,0,'#5f917f']);
-    glass.push([0,.34,dz,3.85,.94,15.1,0,'#38515b']);
+  const g=new THREE.BufferGeometry(),indices=[];
+  for(const [i,faces] of groups.entries())if(faces.length){
+    g.addGroup(indices.length,faces.length,i);for(const index of faces)indices.push(index);
   }
-  glass.push([0,-.1,15.8,2.6,.22,.13,0,'#ffedaa']);
-  batch(g,box,concrete,body);batch(g,box,paint,glass);scene.add(g);return g;
+  g.setIndex(indices);g.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(color,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();return new THREE.Mesh(g,[cement,asphalt,metal]);
 }
 export function createRegionalCity(scene,origin){
   const tiles=new Map(),fleet=new Map();
@@ -87,28 +87,32 @@ export function createRegionalCity(scene,origin){
     }`}));
   water.rotation.x=-Math.PI/2;water.position.y=-1.5;scene.add(water);
   function install(tile,data){
-    const group=new THREE.Group(),map=new THREE.Texture(data.bitmap);map.colorSpace=THREE.SRGBColorSpace;map.needsUpdate=true;
+    const group=new THREE.Group(),map=new THREE.Texture(data.bitmap);map.needsUpdate=true;
     map.repeat.y=-1;map.offset.y=1;map.anisotropy=4;
-    const soil=new THREE.MeshLambertMaterial({map,alphaTest:.45});
-    soil.onBeforeCompile=s=>{
-      s.uniforms.grainMap={value:aggregate};s.fragmentShader='uniform sampler2D grainMap;\n'+s.fragmentShader.replace('#include <map_fragment>',
-        '#include <map_fragment>\n diffuseColor.rgb *= .60 + .56 * texture2D(grainMap,vMapUv*80.).rgb;');
-    };
+    const soil=groundMaterial(map);
     const ground=new THREE.Mesh(floor,soil);ground.position.set(unit/2,0,unit/2);group.add(ground);
     if(data.spans.length)group.add(deckMesh(data.spans));
-    const pillars=[],trim=[];
-    for(const {a,b,w,kind} of data.braces)beam(kind==='stay'?trim:pillars,...a,...b,w,w,kind==='stay'?'#c9d3cc':'#778d8d');
-    for(const [x,h,z,w] of data.supports){
-      pillars.push([x,h/2,z,w,h,w*1.4,0,'#909a99'],[x,1,z,w+1.3,2,w*1.4+1.5,0,'#768485']);
+    const pillars=[],columns=[],caps=[],steel=[];
+    for(const {a,b,w,kind} of data.braces){
+      const cable=kind==='stay';
+      beam(cable?steel:pillars,...a,...b,w,w,cable?'#d5dad5':kind==='strut'?'#abb2a6':'#e1dccc');
     }
-    for(const [x,z,yaw] of data.stations){
-      const off=6.6,px=x+Math.cos(yaw)*off,pz=z-Math.sin(yaw)*off;
-      pillars.push([px,38.9,pz,4.2,.9,37,yaw,'#c2c1ac'],[px,42.9,pz,4.8,.36,29,yaw,'#75938b']);
-      for(const s of [-11,0,11])pillars.push([px+Math.sin(yaw)*s,40.8,pz+Math.cos(yaw)*s,.24,3.8,.24,yaw,'#889a92']);
-      trim.push([px-Math.cos(yaw)*1.7,39.39,pz+Math.sin(yaw)*1.7,.28,.06,36,yaw,'#eacb7f']);
+    for(const [x,h,z,w,yaw] of data.supports){
+      const head=Math.min(2.4,h*.27),foot=Math.min(.9,h*.18),stem=h-head-foot;
+      columns.push([x,foot+stem/2,z,w*1.65,stem,w*1.84,yaw,'#dbd9c9']);
+      caps.push([x,h-head/2,z,w*6.6,head,w*2.35,yaw,'#d8d5c7']);
+      pillars.push([x,foot/2,z,w*2.0,foot,w*2.25,yaw,'#a5a89b']);
+      for(const sign of [-1,1]){
+        const u=sign*w*1.63;
+        steel.push([x+Math.cos(yaw)*u,h-.16,z-Math.sin(yaw)*u,.93,.45,1.38,yaw,'#454e4e']);
+      }
     }
-    batch(group,box,concrete,pillars);batch(group,box,paint,trim);
-    tile.group=group;tile.collision={spans:data.spans,supports:data.supports,stations:data.stations,braces:data.braces};tile.trains=data.trains;
+    bridgeSigns(group,data.signs,steel);
+    stationAssets(group,data.stations,pillars,steel);
+    batch(group,box,stone,pillars);batch(group,shaft,stone,columns);batch(group,cap,stone,caps);
+    batch(group,box,hardware,steel);
+    batch(group,lamp,metal,data.lamps.map(([x,y,z,yaw])=>[x,y,z,1,1,1,yaw]));
+    tile.group=group;tile.collision=data;tile.trains=data.trains;
     for(const route of data.trains){
       if(!fleet.has(route.id))fleet.set(route.id,{route,group:vehicle(scene),users:0});
       fleet.get(route.id).users++;
@@ -116,7 +120,7 @@ export function createRegionalCity(scene,origin){
     tile.dispose=()=>{
       for(const route of tile.trains){
         const train=fleet.get(route.id);
-        if(--train.users===0){train.group.removeFromParent();train.group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});fleet.delete(route.id);}
+        if(--train.users===0){train.group.removeFromParent();fleet.delete(route.id);}
       }
       group.removeFromParent();group.traverse(o=>{if(o.isInstancedMesh)o.dispose();else if(o.geometry && o.geometry!==floor)o.geometry.dispose();});
       soil.dispose();map.dispose();data.bitmap.close();
@@ -157,6 +161,7 @@ export function createRegionalCity(scene,origin){
       const t=(d-route.chain[i-1])/(route.chain[i]-route.chain[i-1]);
       group.position.set((a[0]+(b[0]-a[0])*t)*unit-origin.x,40.5,(a[1]+(b[1]-a[1])*t)*unit-origin.z);
       group.rotation.y=Math.atan2(b[0]-a[0],b[1]-a[1]);
+      group.translateX(3.9);
       const tx=Math.floor((group.position.x+origin.x)/unit),tz=Math.floor((group.position.z+origin.z)/unit);
       group.visible=Boolean(tiles.get('tile/'+tx+'/'+tz)?.group);
     }

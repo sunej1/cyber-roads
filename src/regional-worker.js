@@ -1,8 +1,10 @@
-import { buildInfrastructure } from './regional-infrastructure.js';
+import { buildInfrastructure, quaySpans } from './regional-infrastructure.js';
 import { cell, colors, plan, transit, unit } from './regional-plan.js';
 
 const roadWidths={alley:.004,passage:.004,local:.006,collector:.011,spine:.025,boulevard:.021,arterial:.021,quay:.021,promenade:.012,bridge:.016};
 const paving={lot:'#c0b7a3',slab:'#afa999',park:'#899e77',plaza:'#c9bba2',hub:'#9eafa7'};
+// Physical tiles encode asphalt, paving and turf weights. Yellow on asphalt marks lane paint.
+const surfaces={lot:'#09100e',slab:'#09880a',park:'#0013e5',plaza:'#00f807',hub:'#00e20e'};
 const groundChunks=new Map(),regions=new Map();
 function ground(x,z){
   const key=x+','+z;
@@ -26,12 +28,12 @@ function polygon(ctx,points,dx=0,dz=0){
 function drawSurface(ctx,bounds,view,physical){
   const [left,top,right,bottom]=bounds,scale=ctx.canvas.width/(right-left);
   ctx.setTransform(scale,0,0,scale,-left*scale,-top*scale);
-  ctx.fillStyle='#a3a391';ctx.fillRect(left,top,right-left,bottom-top);
+  ctx.fillStyle=physical?'#00202a':'#a3a391';ctx.fillRect(left,top,right-left,bottom-top);
   const detailed=physical || right-left<7;
   for(let x=Math.floor(left)-1;x<=Math.floor(right)+1;x++)for(let z=Math.floor(top)-1;z<=Math.floor(bottom)+1;z++){
     const c=cell(x,z),[u,v]=c.center,ring=c.shape.ring;
     if(ring.every(p=>p[0]+u<left)||ring.every(p=>p[0]+u>right)||ring.every(p=>p[1]+v<top)||ring.every(p=>p[1]+v>bottom))continue;
-    ctx.fillStyle=colors[c.type];polygon(ctx,ring,u,v);
+    ctx.fillStyle=physical?'rgb(0,'+(18+c.type*3)+','+(28+c.type*2)+')':colors[c.type];polygon(ctx,ring,u,v);
     if(detailed){
       if(!c.parcels){
         const r=Math.max(...ring.map(p=>Math.hypot(...p))),area=[u-r,v-r,u+r,v+r];
@@ -40,8 +42,8 @@ function drawSurface(ctx,bounds,view,physical){
         c.parcels=plan.water.dryPlots(plan.layout(c).plots,c.center,cuts.concat(surroundings(Math.floor(u),Math.floor(v)).reservations(...area)));
       }
       for(const plot of c.parcels){
-        ctx.fillStyle=paving[plot.kind];polygon(ctx,plot.points);
-        ctx.strokeStyle='rgba(81,83,70,.42)';ctx.lineWidth=.0013;ctx.stroke();
+        ctx.fillStyle=(physical?surfaces:paving)[plot.kind];polygon(ctx,plot.points);
+        ctx.strokeStyle=physical?'#00652a':'rgba(81,83,70,.42)';ctx.lineWidth=.0013;ctx.stroke();
       }
     }else{
       ctx.strokeStyle='#6e7064';ctx.lineWidth=.009;ctx.stroke();
@@ -69,17 +71,27 @@ function drawSurface(ctx,bounds,view,physical){
     }
     for(const {kind,width,path} of groups.values()){
       const foot=kind==='passage'||kind==='promenade';
-      ctx.lineWidth=width+.0025;ctx.strokeStyle='#a6a79c';ctx.stroke(path);
-      ctx.lineWidth=width;ctx.strokeStyle=foot?'#d3c8ac':kind==='alley'?'#888b81':'#626a69';ctx.stroke(path);
+      ctx.lineWidth=width+(physical ? .004 : .0025);ctx.strokeStyle=physical?'#00ff00':'#a6a79c';ctx.stroke(path);
+      ctx.lineWidth=width;ctx.strokeStyle=physical?(foot?'#00ff00':'#ff0000'):foot?'#d3c8ac':kind==='alley'?'#888b81':'#626a69';ctx.stroke(path);
       if(['arterial','boulevard','spine','collector','quay','bridge'].includes(kind)){
-        ctx.setLineDash([.012,.014]);ctx.lineWidth=.0014;ctx.strokeStyle='#e0c99c';ctx.stroke(path);ctx.setLineDash([]);
+        ctx.setLineDash([.012,.014]);ctx.lineWidth=physical ? .0009 : .0014;ctx.strokeStyle=physical?'#ffff00':'#e0c99c';ctx.stroke(path);ctx.setLineDash([]);
       }
     }
   }else{
     ctx.strokeStyle='#e2c39b';ctx.lineWidth=.024;ctx.beginPath();
     for(const {a,b} of hydro.bridges){ctx.moveTo(...a);ctx.lineTo(...b);}ctx.stroke();
   }
-  if(!physical){
+  if(physical){
+    // Bake deck contact shadows into coverage. Drawing the complete route keeps tile edges continuous.
+    ctx.globalCompositeOperation='destination-out';
+    for(const line of [...view.highways,...view.rails]){
+      ctx.beginPath();line.points.forEach(([x,z],i)=>i?ctx.lineTo(x+.007,z+.009):ctx.moveTo(x+.007,z+.009));
+      for(const [extra,alpha] of [[8,.10],[1,.16]]){
+        ctx.lineWidth=(line.width+extra)/unit;ctx.strokeStyle='rgba(0,0,0,'+alpha+')';ctx.stroke();
+      }
+    }
+    ctx.globalCompositeOperation='source-over';
+  }else{
     for(const line of [...view.ramps,...view.highways,...view.rails]){
       ctx.beginPath();line.points.forEach(([x,z],i)=>i?ctx.lineTo(x,z):ctx.moveTo(x,z));
       ctx.lineWidth=Math.max(2/scale,line.width/unit);ctx.strokeStyle=line.kind==='skytrain'?'#286549':'#aa542d';ctx.stroke();
@@ -97,6 +109,7 @@ self.onmessage=({data})=>{
     const canvas=new OffscreenCanvas(width,height);
     drawSurface(canvas.getContext('2d'),area,view,tile);
     const infrastructure=tile?buildInfrastructure(x,z,view,ground(x,z),plan.water,unit):{};
+    if(tile)infrastructure.spans.push(...quaySpans(x,z,plan.water,unit));
     const bitmap=canvas.transferToImageBitmap();
     self.postMessage({bitmap,...infrastructure},[bitmap]);
   }catch(e){self.postMessage({error:e.message});}

@@ -26,7 +26,31 @@ test('river towers, crossbeams and stays continue through independently built fl
   const middle=make(0),bank=make(-1);
   assert.ok(middle.braces.some(b=>b.kind==='stay'));assert.equal(middle.supports.length,0);
   assert.ok(bank.braces.some(b=>b.kind==='tower'));
+  assert.equal(bank.signs.length,1);
+  const [sx,sy,sz,yaw]=bank.signs[0];
+  assert.ok(blocksFlight(bank,sx+5*Math.cos(yaw),sy+7.5,sz-5*Math.sin(yaw)));
+  assert.ok(!blocksFlight(bank,sx+5*Math.cos(yaw),sy+15,sz-5*Math.sin(yaw)));
   const tower=bank.braces.find(b=>b.kind==='tower');
   assert.ok(blocksFlight(bank,tower.a[0],60,tower.a[2]));
   assert.ok(!blocksFlight(bank,320,55,.6*640));
+});
+
+test('street fixtures meet across split arterials and station lift clearances follow placement',()=>{
+  const rail={kind:'skytrain',points:[[-1,.45],[2,.45]],width:20,height:38,chain:[0,3],length:3,id:'0/0/0'};
+  const view={highways:[],rails:[rail],ramps:[],stations:[[.5,.45]],pylons:[]};
+  const road=(a,b)=>({kind:'arterial',width:.021,a:[a,.7],b:[b,.7]});
+  const dry={wet:()=>false};
+  const west=buildInfrastructure(-1,0,view,[road(0,1)],dry,640);
+  const east=buildInfrastructure(0,0,view,[road(0,.5),road(.5,1)],dry,640);
+  const x=west.lamps.map(p=>p[0]-640).concat(east.lamps.map(p=>p[0]));
+  assert.deepEqual(x,Array.from({length:20},(_,i)=>(i-10)*64));
+  const [u,h,v]=east.lamps[0];
+  assert.ok(blocksFlight(east,u,h+7,v));
+  const [sx,sz,yaw,lift]=east.stations[0];
+  assert.ok(lift);
+  const lx=sx+Math.cos(yaw)*12.2,lz=sz-Math.sin(yaw)*12.2;
+  assert.ok(blocksFlight(east,lx,18,lz));
+  const wet=buildInfrastructure(0,0,view,[],{wet:()=>true},640);
+  assert.equal(wet.stations[0][3],false);
+  assert.ok(!blocksFlight(wet,lx,18,lz));
 });

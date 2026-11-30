@@ -31,3 +31,5 @@ npm run dev
 npm test
 npm run build
 ```
+
+The flyable infrastructure uses locally bundled Poly Haven scans for [precast concrete](https://polyhaven.com/a/concrete_slab_wall_02), [corrugated station roofs](https://polyhaven.com/a/corrugated_iron), and [compacted earth](https://polyhaven.com/a/dirt_aerial_02). Platforms carry the [Utility Box 02](https://polyhaven.com/a/utility_box_02) model with reduced-resolution textures. These assets are [CC0](https://polyhaven.com/license).
