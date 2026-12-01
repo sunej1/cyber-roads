@@ -1,5 +1,5 @@
 // Map units are coarse grid cells, each 640 m across. Geometry is local to the requested view.
-function meridianRoadPlan(seed, smoothArterials=true) {
+function meridianRoadPlan(seed, smoothArterials=true, frontageStreets=true) {
   const names = ['Japantown', 'Chinatown', 'Corporate district', 'Slums', 'Mass housing',
     'Industrial district', 'Upper-class Residential', 'Entertainment', 'Technology bazaar', 'Docklands', 'Riverfront Commercial'];
   // Warp amplitudes in cell units. The working waterfront uses surveyed straight rows.
@@ -145,8 +145,12 @@ function meridianRoadPlan(seed, smoothArterials=true) {
   function layout(cell) {
     if(cell.layout)return cell.layout;
     const shape=cell.shape;
-    const layout=districtLayout(shape ? {...cell,polygon:shape.hull,edges:shape.hullEdges} : cell,gridProjection(cell),hash,clip);
-    if(shape){
+    const frontage=frontageStreets && shape && districtFrontage(cell,water,reserves);
+    const layout=districtLayout(shape ? {...cell,polygon:shape.hull,edges:shape.hullEdges} : cell,gridProjection(cell),hash,clip,frontage);
+    if(frontage){
+      frontage.join(layout);
+      layout.plots.push(...frontage.plots());
+    }else if(shape){
       if(shape.pockets.length){
         layout.roads=layout.roads.flatMap(road=>{
           const pieces=[];

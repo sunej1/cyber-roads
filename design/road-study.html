@@ -5,13 +5,13 @@
 </style>
 <h2>Meridian · road plan</h2><figure>
 <canvas tabindex="0" aria-label="Scrollable map of Meridian's districts and roads. Drag or use arrow keys to pan."></canvas>
-<div class="bar"><label>Inspect <select id="district"></select></label><button id="home">Center view</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><label><input type="checkbox" id="smooth" checked> Smooth arterials</label><label>Elevated layout <select id="elevated"><option value="transit">Skytrain &amp; expressway</option><option value="previous">Previous expressways</option><option value="off">Ground only</option></select></label><label><input type="checkbox" id="lots" checked> Lot plan</label></div>
+<div class="bar"><label>Inspect <select id="district"></select></label><button id="home">Center view</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><label><input type="checkbox" id="smooth" checked> Smooth arterials</label><label><input type="checkbox" id="frontage" checked> Frontage streets</label><label>Elevated layout <select id="elevated"><option value="transit">Skytrain &amp; expressway</option><option value="previous">Previous expressways</option><option value="off">Ground only</option></select></label><label><input type="checkbox" id="lots" checked> Lot plan</label></div>
 <figcaption><strong>Map key</strong><ul class="key">
 <li><i style="--ink:#9ce8a0;--width:4px"></i>Skytrain · squares mark stations</li><li><i style="--ink:#247b92;--width:8px"></i>River / harbor</li><li><i style="--ink:#57b5ba;--width:4px"></i>Canal</li><li><i style="--ink:#fff0bf;--width:5px"></i>Bridge</li><li><i style="--ink:#6ee3d2;--width:4px"></i>Quay / promenade</li><li><i style="--ink:#f29665;--width:6px"></i>Elevated expressway</li><li><i style="--ink:#d8977a;--width:2px"></i>Access ramp</li><li><i style="--ink:#f4d08c;--width:5px"></i>Boundary arterial</li>
 <li><i style="--ink:#9dc5d4;--width:3px"></i>Collector / spine</li><li><i style="--ink:#b3bbb2;--width:2px"></i>Local street</li>
 <li><i style="--ink:#8c968c;--width:1px"></i>Service alley</li><li><i style="--ink:#d9a0d1;--width:2px"></i>Pedestrian passage</li><li><i style="--ink:#99a791;--width:5px"></i>Lots / slab sites</li><li><i style="--ink:#bfa483;--width:7px"></i>Plaza / hub</li><li><i style="--ink:#79a779;--width:7px"></i>Courtyard park</li></ul>
 <p>Pan across a river to find the next pair of skytrain lines, or follow a line to the next expressway. Zoom in to inspect stations, ramps and parcels.</p></figcaption></figure>
-<script src="waterways.js"></script><script src="district-layouts.js"></script><script src="arterial-boundaries.js"></script><script src="voronoi-roads.js"></script><script src="elevated-study.js"></script>
+<script src="waterways.js"></script><script src="district-layouts.js"></script><script src="arterial-boundaries.js"></script><script src="../node_modules/clipper-lib/clipper.js"></script><script src="frontage.js"></script><script src="voronoi-roads.js"></script><script src="elevated-study.js"></script>
 <script>
 let plan=meridianRoadPlan(72), transit=meridianTransitStudy(plan);
 const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
@@ -251,8 +251,10 @@ function visit(){
   else {center=[...destination(choice==='canal-frontage'?choice:Number(choice))];setZoom(1);}
 }
 selector.onchange=visit;document.querySelector('#home').onclick=visit;
-document.querySelector('#smooth').onchange=e=>{
-  plan=meridianRoadPlan(72,e.target.checked);transit=meridianTransitStudy(plan);home=landmarks();lastRegion=null;cells.clear();chunks.clear();redraw();
+document.querySelector('#smooth').onchange=document.querySelector('#frontage').onchange=()=>{
+  const smooth=document.querySelector('#smooth').checked,frontage=document.querySelector('#frontage');
+  frontage.disabled=!smooth;
+  plan=meridianRoadPlan(72,smooth,frontage.checked);transit=meridianTransitStudy(plan);home=landmarks();lastRegion=null;cells.clear();chunks.clear();redraw();
 };
 document.querySelector('#lots').onchange=redraw;
 document.querySelector('#elevated').onchange=redraw;
