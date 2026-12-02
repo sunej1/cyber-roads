@@ -1,18 +1,19 @@
 // Coordinates and full road widths are in the study's 640 m cell units.
-function districtLayout(cell, project, hash, clip) {
-  // Main street pitches (u, v), typical lot frontage, local street width.
+function districtLayout(cell, project, hash, clip, roadsOnly=false) {
+  // Street pitches in 40 m modules, then typical lot frontage and local street width in cell units.
   const profiles = [
-    [.125, .145, .032, .009], [.078, .115, .026, .006],
-    [.24, .24, .12, .019], [.16, .15, .036, .007],
-    [.32, .38, .10, .017], [.32, .34, .18, .022],
-    [.18, .19, .065, .011], [.19, .19, .070, .016],
-    [.18, .17, .048, .010], [.17, .43, .19, .015],
-    [.14, .25, .083, .011],
+    [2, 2, .032, .009], [1, 2, .026, .006],
+    [4, 4, .12, .019], [2, 3, .036, .007],
+    [4, 6, .10, .017], [6, 6, .18, .022],
+    [3, 3, .065, .011], [3, 3, .070, .016],
+    [3, 3, .048, .010], [3, 6, .19, .015],
+    [2, 4, .083, .011],
   ];
   const { type, edges } = cell;
   const [uPitch, vPitch, frontage, localWidth] = profiles[type];
-  const scale = 1.13 - .28 * cell.density;
-  const du = uPitch * scale, dv = vPitch * scale;
+  const module=40/640;
+  const du=uPitch*module, dv=vPitch*module;
+  const wedgeBlocks=roadsOnly?null:prepareArterialWedges(cell);
   const roads = [], plots = [];
   const seed = Math.floor(hash(cell.i, cell.j, 101) * 4294967296);
   const random = (x, y, salt) => hash(x, y, seed ^ salt);
@@ -21,8 +22,11 @@ function districtLayout(cell, project, hash, clip) {
 
   // The inverse rotation bounds the scan to this cell plus the projection's displacement.
   const cs = Math.cos(cell.angle), sn = Math.sin(cell.angle);
-  const us = cell.polygon.map(p => dot(p, cs, sn));
-  const vs = cell.polygon.map(p => dot(p, -sn, cs));
+  const centerU=dot(cell.center,cs,sn),centerV=dot(cell.center,-sn,cs);
+  // The nearest lattice intersection anchors district landmarks such as Chinatown's spine.
+  const phaseU=Math.round(centerU/du)*du-centerU,phaseV=Math.round(centerV/dv)*dv-centerV;
+  const us = cell.polygon.map(p => dot(p, cs, sn)-phaseU);
+  const vs = cell.polygon.map(p => dot(p, -sn, cs)-phaseV);
   const margin = type === 3 ? .42 : .25;
   const x0 = Math.floor((Math.min(...us)-margin)/du), x1 = Math.ceil((Math.max(...us)+margin)/du);
   const y0 = Math.floor((Math.min(...vs)-margin)/dv), y1 = Math.ceil((Math.max(...vs)+margin)/dv);
@@ -30,13 +34,14 @@ function districtLayout(cell, project, hash, clip) {
   function node(x, y) {
     const k = (y-2*y0)*stride + x-2*x0;
     if (nodes[k]) return nodes[k];
-    let u = x*du/2, v = y*dv/2;
+    const u = x*du/2+phaseU, v = y*dv/2+phaseV;
+    let jitterU=0,jitterV=0;
     if (type === 3) {
       // Uneven row widths and staggered junctions compound the supplied organic bend.
-      u += du * (.20*(random(x, 0, 1)-.5) + .14*(random(x, y, 2)-.5));
-      v += dv * (.20*(random(0, y, 3)-.5) + .14*(random(x, y, 4)-.5));
+      jitterU = du * (.20*(random(x, 0, 1)-.5) + .14*(random(x, y, 2)-.5));
+      jitterV = dv * (.20*(random(0, y, 3)-.5) + .14*(random(x, y, 4)-.5));
     }
-    return nodes[k] = project(u, v);
+    return nodes[k] = project(u,v,jitterU,jitterV,Math.max(du,dv));
   }
   const bounds = edges.map(({p,q}) => {
     const nx = p[1]-q[1], ny = q[0]-p[0];
@@ -94,16 +99,18 @@ function districtLayout(cell, project, hash, clip) {
   function inside(p) {
     return bounds.every(([nx,ny,h]) => dot(p,nx,ny) >= h);
   }
+  let gridId;
   function road(kind, a, b) {
+    const id=gridId++;
     const keepA=inside(a), keepB=inside(b);
     if (keepA && keepB) {
-      roads.push({kind,a,b,width:width(kind)});
+      roads.push({kind,a,b,width:width(kind),gridId:id});
       return;
     }
     const s = clip(a,b,edges);
     if (!s || Math.hypot(s[1][0]-s[0][0],s[1][1]-s[0][1]) < 1e-8) return;
     // The supplied clip interpolates even uncut endpoints. Retain shared junctions exactly.
-    roads.push({kind, a:keepA ? a : s[0], b:keepB ? b : s[1], width:width(kind)});
+    roads.push({kind, gridId:id, a:keepA ? a : s[0], b:keepB ? b : s[1], width:width(kind)});
   }
   function span(poly, nx, ny) {
     let lo = Infinity, hi = -Infinity;
@@ -127,6 +134,7 @@ function districtLayout(cell, project, hash, clip) {
   }
 
   for (let y=y0; y<y1; y++) for (let x=x0; x<x1; x++) {
+    gridId=16*((y-y0)*(x1-x0)+x-x0);
     const X=2*x, Y=2*y;
     const a=node(X,Y), b=node(X+2,Y), c=node(X+2,Y+2), d=node(X,Y+2);
     const south=street(1,y), north=street(1,y+1), west=street(0,x), east=street(0,x+1);
@@ -165,6 +173,7 @@ function districtLayout(cell, project, hash, clip) {
     // Each face lists its bounding streets in winding order. Parcel cuts are made inside
     // the resulting road setbacks, including the diagonal frontage of triangular blocks.
     function parcels(face, sides, salt) {
+      if(roadsOnly)return;
       let poly=face;
       for (let k=0; k<face.length; k++) {
         const p=face[k], q=face[(k+1)%face.length];
@@ -172,7 +181,12 @@ function districtLayout(cell, project, hash, clip) {
         const setback=.0015+(sides[k] ? width(sides[k])/2 : 0);
         poly=half(poly,nx,ny,dot(p,nx,ny)+setback*Math.hypot(nx,ny));
       }
-      for (const [nx,ny,h] of boundary) poly=half(poly,nx,ny,h);
+      for(const block of wedgeBlocks(poly)){
+        if(block.open)store('plaza',block.points);
+        else subdivide(block.points,salt);
+      }
+    }
+    function subdivide(poly,salt){
       for (const [nx,ny,h] of cuts) {
         store(type===8 ? 'hub' : 'plaza',half(poly,-nx,-ny,-h));
         poly=half(poly,nx,ny,h);

@@ -99,13 +99,6 @@ function arterialBoundaries(rawCell) {
       }else{i=(i+1)%hull.length;checked++;}
     }
     const hullEdges=hull.map((p,i)=>({p,q:hull[(i+1)%hull.length]}));
-    const parcelCuts=pockets.slice();
-    for(const {p,q} of segments){
-      const [dx,dy]=direction(p,q),w=.021/2;
-      // Square caps overlap adjacent segments so the entire arterial width stays clear at bends.
-      const corner=(v,along,across)=>[v[0]+w*(along*dx-across*dy),v[1]+w*(along*dy+across*dx)];
-      parcelCuts.push(zone([corner(p,-1,-1),corner(q,1,-1),corner(q,1,1),corner(p,-1,1)]));
-    }
-    return {ring,segments,borders,hull,hullEdges,pockets,parcelCuts};
+    return {ring,segments,borders,hull,hullEdges,pockets};
   };
 }

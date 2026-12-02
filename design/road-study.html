@@ -11,7 +11,7 @@
 <li><i style="--ink:#9dc5d4;--width:3px"></i>Collector / spine</li><li><i style="--ink:#b3bbb2;--width:2px"></i>Local street</li>
 <li><i style="--ink:#8c968c;--width:1px"></i>Service alley</li><li><i style="--ink:#d9a0d1;--width:2px"></i>Pedestrian passage</li><li><i style="--ink:#99a791;--width:5px"></i>Lots / slab sites</li><li><i style="--ink:#bfa483;--width:7px"></i>Plaza / hub</li><li><i style="--ink:#79a779;--width:7px"></i>Courtyard park</li></ul>
 <p>Pan across a river to find the next pair of skytrain lines, or follow a line to the next expressway. Zoom in to inspect stations, ramps and parcels.</p></figcaption></figure>
-<script src="waterways.js"></script><script src="district-layouts.js"></script><script src="arterial-boundaries.js"></script><script src="voronoi-roads.js"></script><script src="elevated-study.js"></script>
+<script src="waterways.js"></script><script src="district-layouts.js"></script><script src="arterial-boundaries.js"></script><script src="../node_modules/clipper-lib/clipper.js"></script><script src="arterial-junctions.js"></script><script src="arterial-wedges.js"></script><script src="voronoi-roads.js"></script><script src="elevated-study.js"></script>
 <script>
 let plan=meridianRoadPlan(72), transit=meridianTransitStudy(plan);
 const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');

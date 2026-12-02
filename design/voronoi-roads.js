@@ -88,7 +88,8 @@ function meridianRoadPlan(seed, smoothArterials=true) {
     const shape=smoothed ? smoothed(raw) : null;
     let type=baseType(i,j);
     if(type===3 && edges.some(e=>[2,6].includes(baseType(...e.neighbor))))type=massHousing;
-    let angle=Math.PI*hash(i,j,8),focus=center;
+    const orientation=noise(center[0]/3,center[1]/3,8);
+    let angle=(orientation<.38?0:orientation<.62?1:2)*Math.PI/6,focus=center;
     const radius=Math.max(...polygon.map(p=>Math.hypot(...p)));
     const patch=water.region(center[0]-radius,center[1]-radius,center[0]+radius,center[1]+radius);
     function frontage(lines){
@@ -133,32 +134,65 @@ function meridianRoadPlan(seed, smoothArterials=true) {
     return lo<hi?[mix(a,b,lo),mix(a,b,hi)]:null;
   }
   function gridProjection(cell) {
-    const amplitude=bend[cell.type],phase=hash(cell.i,cell.j,9)*Math.PI*2;
-    const cs=Math.cos(cell.angle),sn=Math.sin(cell.angle);
-    return (u,v)=>{
-      // Both street families use the same smooth warp, preserving their junctions.
-      u+=2*amplitude*(noise(cell.center[0],v*2+phase,10)-.5);
-      v+=2*amplitude*(noise(u*2+phase,cell.center[1],11)-.5);
-      return [u*cs-v*sn,u*sn+v*cs];
+    const amplitude=bend[cell.type],cs=Math.cos(cell.angle),sn=Math.sin(cell.angle);
+    const segments=cell.shape?.segments??cell.edges;
+    const normals=segments.map(({p,q})=>{
+      const len=Math.hypot(q[0]-p[0],q[1]-p[1]);
+      return {p,x:(p[1]-q[1])/len,y:(q[0]-p[0])/len};
+    });
+    return (u,v,jitterU,jitterV,pitch)=>{
+      const x=u*cs-v*sn,y=u*sn+v*cs;
+      if(!amplitude)return [x,y];
+      // A full straight grid span at the boundary keeps interpolated crossings on the lattice.
+      let clearance=Infinity;
+      for(const n of normals)clearance=Math.min(clearance,(x-n.p[0])*n.x+(y-n.p[1])*n.y);
+      const t=Math.max(0,Math.min(1,(clearance-pitch)/.25)),fade=t*t*(3-2*t);
+      const wx=x+cell.center[0],wy=y+cell.center[1];
+      const a=fade*(jitterU+2*amplitude*(noise(wx*2,wy*2,10)-.5));
+      const b=fade*(jitterV+2*amplitude*(noise(wx*2,wy*2,11)-.5));
+      return [x+a*cs-b*sn,y+a*sn+b*cs];
     };
   }
-  function layout(cell) {
-    if(cell.layout)return cell.layout;
+  const approaches=new Map();
+  function grid(cell,roadsOnly){
     const shape=cell.shape;
-    const layout=districtLayout(shape ? {...cell,polygon:shape.hull,edges:shape.hullEdges} : cell,gridProjection(cell),hash,clip);
-    if(shape){
-      if(shape.pockets.length){
-        layout.roads=layout.roads.flatMap(road=>{
-          const pieces=[];
-          water.drySegments(road.a,road.b,shape.pockets,false,(a,b)=>pieces.push({...road,a,b}));
-          return pieces;
-        });
-      }
-      layout.plots=water.dryPlots(layout.plots,[0,0],shape.parcelCuts);
+    const layout=districtLayout(shape?{...cell,polygon:shape.hull,edges:shape.hullEdges}:cell,
+      gridProjection(cell),hash,clip,roadsOnly);
+    if(shape?.pockets.length){
+      layout.roads=layout.roads.flatMap(road=>{
+        const pieces=[];
+        water.drySegments(road.a,road.b,shape.pockets,false,(a,b)=>pieces.push({...road,a,b}));
+        return pieces;
+      });
     }
+    return layout;
+  }
+  function remember(cell,roads){
+    if(approaches.size>=192)approaches.clear();
+    const entry={cell:{center:cell.center},roads};
+    approaches.set(cell.i+','+cell.j,entry);
+    return entry;
+  }
+  function readNeighbor(i,j){
+    const entry=approaches.get(i+','+j);
+    if(entry)return entry;
+    const cell=district(i,j);
+    return remember(cell,grid(cell,true).roads);
+  }
+  function junctions(cell,raw){
+    if(cell.junctions)return cell.junctions;
+    let entry=approaches.get(cell.i+','+cell.j);
+    if(!entry)entry=remember(cell,raw??grid(cell,true).roads);
+    return cell.junctions=arterialJunctions(cell,entry.roads,readNeighbor,water.drySegments);
+  }
+  function layout(cell){
+    if(cell.layout)return cell.layout;
+    const layout=grid(cell,false),joined=junctions(cell,layout.roads);
+    layout.roads=joined.roads;
+    if(joined.cuts.length)layout.plots=water.dryPlots(layout.plots,[0,0],joined.cuts);
     return cell.layout=layout;
   }
-  function streets(cell){return layout(cell).roads;}
+  function streets(cell){return junctions(cell).roads;}
   function reserves(cell,patch){
     return cell.type===10 && patch.canalReserve.length
       ?patch.reserve.filter(z=>z.kind==='river').concat(patch.canalReserve):patch.reserve;

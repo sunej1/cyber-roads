@@ -1,11 +1,12 @@
+import ClipperLib from 'clipper-lib';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 // The review drawing loads the same classic script directly from disk.
-const scripts=['waterways','district-layouts','arterial-boundaries','voronoi-roads'].map(name=>readFileSync(new URL('../design/'+name+'.js',import.meta.url),'utf8'));
-const factory=runInNewContext(scripts.join('\n')+';meridianRoadPlan');
+const scripts=['waterways','district-layouts','arterial-boundaries','arterial-junctions','arterial-wedges','voronoi-roads'].map(name=>readFileSync(new URL('../design/'+name+'.js',import.meta.url),'utf8'));
+const factory=runInNewContext(scripts.join('\n')+';meridianRoadPlan',{ClipperLib});
 const near=(a,b)=>Math.abs(a-b)<1e-7;
 function seam(roads,axis,side){
   return [...new Set(roads.flatMap(({kind,a,b})=>[a,b].filter(p=>near(p[axis],side))
@@ -184,6 +185,38 @@ test('the study dogleg becomes one four-way junction and its original layout is 
   assert.equal(degree(smooth,mid),4);
 });
 
+test('inland grids use three regional headings and share crossings on the world lattice',()=>{
+  const plan=factory(72),angles=new Set(),cells=new Map();
+  function sample(i,j){
+    const key=i+','+j;
+    if(!cells.has(key)){
+      const c=plan.district(i,j),ends=new Set();
+      for(const r of plan.streets(c))for(const p of [r.a,r.b])
+        ends.add(p.map((v,k)=>(v+c.center[k]).toFixed(7)).join(','));
+      cells.set(key,{c,ends});
+    }
+    return cells.get(key);
+  }
+  let latticeCrossings=0;
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+    const {c,ends}=sample(i,j);
+    if(c.frontageKind)continue;
+    angles.add(Math.round(c.angle*180/Math.PI));
+    for(const border of c.shape.borders.filter(b=>b.owner)){
+      const other=sample(...border.neighbor);
+      if(c.angle!==other.c.angle)continue;
+      for(const key of ends){
+        if(!other.ends.has(key))continue;
+        const [x,y]=key.split(',').map(Number),cs=Math.cos(c.angle),sn=Math.sin(c.angle);
+        const onGrid=n=>Math.abs(n*16-Math.round(n*16))<1e-5;
+        if(onGrid(x*cs+y*sn)||onGrid(y*cs-x*sn))latticeCrossings++;
+      }
+    }
+  }
+  assert.deepEqual([...angles].sort((a,b)=>a-b),[0,30,60]);
+  assert.ok(latticeCrossings>=10);
+});
+
 test('rounded boundaries match their neighbor, reconnect local streets and protect parcel frontage',()=>{
   const plan=factory(72);
   const key=p=>p.map(v=>v.toFixed(7)).join(',');
@@ -191,7 +224,6 @@ test('rounded boundaries match their neighbor, reconnect local streets and prote
   let contacts=0;
   for(let i=-3;i<=0;i++)for(let j=-2;j<=1;j++){
     const cell=plan.district(i,j),{shape,center}=cell,layout=plan.layout(cell);
-    const originalCorner=p=>cell.polygon.some(q=>near(p[0],q[0]) && near(p[1],q[1]));
     for(const {p,q,owner} of shape.segments){
       const world=v=>key(v.map((n,k)=>n+center[k]));
       const id=[world(p),world(q)].sort().join('/');
@@ -202,8 +234,7 @@ test('rounded boundaries match their neighbor, reconnect local streets and prote
         const t=Math.max(0,Math.min(1,((v[0]-p[0])*dx+(v[1]-p[1])*dy)/(length*length)));
         return Math.hypot(v[0]-p[0]-t*dx,v[1]-p[1]-t*dy);
       };
-      if(length<.035 && !originalCorner(p) && !originalCorner(q))
-        contacts+=layout.roads.filter(r=>gap(r.a)<1e-8 || gap(r.b)<1e-8).length;
+      contacts+=layout.roads.filter(r=>gap(r.a)<1e-8 || gap(r.b)<1e-8).length;
       assert.ok(layout.plots.every(plot=>plot.points.every(v=>gap(v)>=.021/2-1e-8)));
     }
   }
