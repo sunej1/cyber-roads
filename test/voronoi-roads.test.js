@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import ClipperLib from 'clipper-lib';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 // The review drawing loads the same classic script directly from disk.
-const scripts=['waterways','district-layouts','arterial-boundaries','frontage','voronoi-roads'].map(name=>readFileSync(new URL('../design/'+name+'.js',import.meta.url),'utf8'));
-const factory=runInNewContext(scripts.join('\n')+';meridianRoadPlan',{ClipperLib});
+const scripts=['waterways','district-layouts','arterial-boundaries','voronoi-roads'].map(name=>readFileSync(new URL('../design/'+name+'.js',import.meta.url),'utf8'));
+const factory=runInNewContext(scripts.join('\n')+';meridianRoadPlan');
 const near=(a,b)=>Math.abs(a-b)<1e-7;
 function seam(roads,axis,side){
   return [...new Set(roads.flatMap(({kind,a,b})=>[a,b].filter(p=>near(p[axis],side))
@@ -185,8 +184,8 @@ test('the study dogleg becomes one four-way junction and its original layout is 
   assert.equal(degree(smooth,mid),4);
 });
 
-test('with frontage off, rounded boundaries reconnect the original streets and protect parcels',()=>{
-  const plan=factory(72,true,false);
+test('rounded boundaries match their neighbor, reconnect local streets and protect parcel frontage',()=>{
+  const plan=factory(72);
   const key=p=>p.map(v=>v.toFixed(7)).join(',');
   const counts=new Map();
   let contacts=0;
@@ -215,32 +214,6 @@ test('with frontage off, rounded boundaries reconnect the original streets and p
     assert.equal(counts.get(id).length,2);
   }
   assert.ok(contacts>0);
-});
-
-test('frontage keeps shallow and crowded grid ends away and repurposes narrow edge blocks',()=>{
-  const makeFrontage=runInNewContext(scripts[3]+';districtFrontage',{ClipperLib});
-  const ring=[[-1,-1],[1,-1],[1,1],[-1,1]];
-  const cell={center:[0,0],type:2,shape:{ring,borders:ring.map((a,i)=>({points:[a,ring[(i+1)%4]]}))}};
-  const y=1-(.021/2+50/640);
-  const grid=[
-    {gridId:2,a:[.36,.66],b:[.36,1]},
-    {gridId:1,a:[.30,.66],b:[.30,1]},
-    {gridId:3,a:[-.85,.69],b:[-.25,1]},
-    {gridId:4,a:[-.30,.66],b:[-.30,1]},
-  ].map(r=>({...r,kind:'local',width:.01}));
-  const make=()=>makeFrontage(cell,factory(72).water,()=>[]);
-  for(const order of [grid,[...grid].reverse()]){
-    const plan=make(),layout={roads:order,plots:[]};
-    plan.join(layout);
-    assert.equal(layout.roads.filter(r=>r.frontage==='access').length,4);
-    const street=id=>layout.roads.find(r=>r.gridId===id);
-    for(const id of [1,4])assert.ok(near(street(id).b[1],y));
-    for(const id of [2,3])assert.ok(street(id).b[1]<=y-18/640+1e-6);
-    const block=bottom=>plan.blocks([[-.4,bottom],[.4,bottom],[.4,1],[-.4,1]]);
-    assert.equal(block(y-.025)[0].open,true);
-    assert.equal(block(y-.12)[0].open,false);
-    assert.ok(plan.plots().some(p=>p.kind==='lot'));
-  }
 });
 
 test('each central rail corridor crosses the bridge-led expressway with dry ramps and tower setbacks',()=>{

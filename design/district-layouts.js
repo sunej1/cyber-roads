@@ -1,5 +1,5 @@
 // Coordinates and full road widths are in the study's 640 m cell units.
-function districtLayout(cell, project, hash, clip, frontagePlan) {
+function districtLayout(cell, project, hash, clip) {
   // Main street pitches (u, v), typical lot frontage, local street width.
   const profiles = [
     [.125, .145, .032, .009], [.078, .115, .026, .006],
@@ -94,18 +94,16 @@ function districtLayout(cell, project, hash, clip, frontagePlan) {
   function inside(p) {
     return bounds.every(([nx,ny,h]) => dot(p,nx,ny) >= h);
   }
-  let gridId=0;
   function road(kind, a, b) {
-    const id=gridId++;
     const keepA=inside(a), keepB=inside(b);
     if (keepA && keepB) {
-      roads.push({kind,a,b,width:width(kind),gridId:id});
+      roads.push({kind,a,b,width:width(kind)});
       return;
     }
     const s = clip(a,b,edges);
     if (!s || Math.hypot(s[1][0]-s[0][0],s[1][1]-s[0][1]) < 1e-8) return;
     // The supplied clip interpolates even uncut endpoints. Retain shared junctions exactly.
-    roads.push({kind, gridId:id, a:keepA ? a : s[0], b:keepB ? b : s[1], width:width(kind)});
+    roads.push({kind, a:keepA ? a : s[0], b:keepB ? b : s[1], width:width(kind)});
   }
   function span(poly, nx, ny) {
     let lo = Infinity, hi = -Infinity;
@@ -129,7 +127,6 @@ function districtLayout(cell, project, hash, clip, frontagePlan) {
   }
 
   for (let y=y0; y<y1; y++) for (let x=x0; x<x1; x++) {
-    gridId=16*((y-y0)*(x1-x0)+x-x0);
     const X=2*x, Y=2*y;
     const a=node(X,Y), b=node(X+2,Y), c=node(X+2,Y+2), d=node(X,Y+2);
     const south=street(1,y), north=street(1,y+1), west=street(0,x), east=street(0,x+1);
@@ -176,51 +173,44 @@ function districtLayout(cell, project, hash, clip, frontagePlan) {
         poly=half(poly,nx,ny,dot(p,nx,ny)+setback*Math.hypot(nx,ny));
       }
       for (const [nx,ny,h] of boundary) poly=half(poly,nx,ny,h);
-      const blocks=frontagePlan?frontagePlan.blocks(poly):[{points:poly}];
-      for(const block of blocks){
-        if(block.open)store('plaza',block.points);
-        else subdivide(block.points);
+      for (const [nx,ny,h] of cuts) {
+        store(type===8 ? 'hub' : 'plaza',half(poly,-nx,-ny,-h));
+        poly=half(poly,nx,ny,h);
       }
-      function subdivide(poly){
-        for (const [nx,ny,h] of cuts) {
-          store(type===8 ? 'hub' : 'plaza',half(poly,-nx,-ny,-h));
-          poly=half(poly,nx,ny,h);
+      if (poly.length<3) return;
+      if (type===6 && !cuts.length && random(x,y,12)<.22) {
+        const center=[0,0];
+        for (const p of poly) { center[0]+=p[0]/poly.length; center[1]+=p[1]/poly.length; }
+        const court=poly.map(p => mix(center,p,.43));
+        store('park',court);
+        for (let k=0; k<poly.length; k++) {
+          const n=(k+1)%poly.length;
+          store('lot',[poly[k],poly[n],court[n],court[k]]);
         }
-        if (poly.length<3) return;
-        if (type===6 && !cuts.length && random(x,y,12)<.22) {
-          const center=[0,0];
-          for (const p of poly) { center[0]+=p[0]/poly.length; center[1]+=p[1]/poly.length; }
-          const court=poly.map(p => mix(center,p,.43));
-          store('park',court);
-          for (let k=0; k<poly.length; k++) {
-            const n=(k+1)%poly.length;
-            store('lot',[poly[k],poly[n],court[n],court[k]]);
-          }
-          return;
+        return;
+      }
+      const alongV = type===4 || type===9 || type===10 || (type===3 && random(x,y,salt)<.45);
+      const end=alongV ? d : b;
+      const dx=end[0]-a[0], dy=end[1]-a[1], len=Math.hypot(dx,dy);
+      const nx=dx/len, ny=dy/len;
+      if (type===4) {
+        // Reserve long, parallel buildings with open ground between adjacent footprints.
+        const [lo,hi]=span(poly,nx,ny), [left,right]=span(poly,-ny,nx);
+        const count=Math.max(1,Math.round((hi-lo)/.089));
+        const pad=(right-left)*.12;
+        poly=half(half(poly,-ny,nx,left+pad),ny,-nx,-right+pad);
+        for (let k=0; k<count; k++) {
+          const mid=lo+(hi-lo)*(k+.5)/count, r=Math.min(.018,(hi-lo)/count*.23);
+          store('slab',half(half(poly,nx,ny,mid-r),-nx,-ny,-mid-r));
         }
-        const alongV = type===4 || type===9 || type===10 || (type===3 && random(x,y,salt)<.45);
-        const end=alongV ? d : b;
-        const dx=end[0]-a[0], dy=end[1]-a[1], len=Math.hypot(dx,dy);
-        const nx=dx/len, ny=dy/len;
-        if (type===4) {
-          // Reserve long, parallel buildings with open ground between adjacent footprints.
-          const [lo,hi]=span(poly,nx,ny), [left,right]=span(poly,-ny,nx);
-          const count=Math.max(1,Math.round((hi-lo)/.089));
-          const pad=(right-left)*.12;
-          poly=half(half(poly,-ny,nx,left+pad),ny,-nx,-right+pad);
-          for (let k=0; k<count; k++) {
-            const mid=lo+(hi-lo)*(k+.5)/count, r=Math.min(.018,(hi-lo)/count*.23);
-            store('slab',half(half(poly,nx,ny,mid-r),-nx,-ny,-mid-r));
-          }
-        } else if (type===1 || type===6 || type===2) {
-          const [lo,hi]=span(poly,-ny,nx);
-          if (hi-lo > frontage*1.6) {
-            const h=(lo+hi)/2;
-            strips(half(poly,-ny,nx,h),nx,ny,frontage,x,y,salt);
-            strips(half(poly,ny,-nx,-h),nx,ny,frontage,x,y,salt+31);
-          } else strips(poly,nx,ny,frontage,x,y,salt);
+      } else if (type===1 || type===6 || type===2) {
+        const [lo,hi]=span(poly,-ny,nx);
+        if (hi-lo > frontage*1.6) {
+          const h=(lo+hi)/2;
+          strips(half(poly,-ny,nx,h),nx,ny,frontage,x,y,salt);
+          strips(half(poly,ny,-nx,-h),nx,ny,frontage,x,y,salt+31);
         } else strips(poly,nx,ny,frontage,x,y,salt);
-      }
+      } else strips(poly,nx,ny,frontage,x,y,salt);
     }
 
     if (quarters) {
