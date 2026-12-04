@@ -179,7 +179,7 @@ function meridianWaterways(hash, noise) {
           const q=points[(i+1)%points.length];
           return sum+(p[0]-x)*(q[1]-y)-(q[0]-x)*(p[1]-y);
         },0);
-        if(area>1e-10)result.push({kind:plot.kind,points});
+        if(area>1e-10)result.push({...plot,points});
       }
     }
     return result;

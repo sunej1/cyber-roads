@@ -42,3 +42,13 @@ export function destinations(x=0,z=0){
   }
   return list.map(v=>v.district);
 }
+
+const regions=new Map();
+export function surroundings(x,z){
+  const i=Math.floor(x/4)*4,j=Math.floor(z/4)*4,key=i+','+j;
+  if(!regions.has(key)){
+    if(regions.size>=12)regions.delete(regions.keys().next().value);
+    regions.set(key,transit.region(i-3,j-3,i+7,j+7));
+  }
+  return regions.get(key);
+}

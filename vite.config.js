@@ -14,4 +14,4 @@ function regionalPlan(){
       return "import ClipperLib from 'clipper-lib';\n"+sources.map(file=>readFileSync(file,'utf8')).join('\n')+'\nexport {meridianRoadPlan,meridianTransitStudy};';
     }};
 }
-export default defineConfig({base:'./',plugins:[regionalPlan()],worker:{plugins:()=>[regionalPlan()]}});
+export default defineConfig({base:'./',build:{rolldownOptions:{input:{game:'index.html',study:'design/massing-study.html'}}},plugins:[regionalPlan()],worker:{plugins:()=>[regionalPlan()]}});

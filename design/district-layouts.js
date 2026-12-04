@@ -63,14 +63,14 @@ function districtLayout(cell, project, hash, clip, roadsOnly=false, removedIds) 
     }
     return out;
   }
-  function store(kind, points) {
+  function store(kind, points, row) {
     if (points.length < 3) return;
     let area = 0;
     for (let i=1; i+1<points.length; i++) {
       const a=points[0], b=points[i], c=points[i+1];
       area += (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]);
     }
-    if (area > 1e-9) plots.push({kind, points});
+    if (area > 1e-9) plots.push(row===undefined?{kind,points}:{kind,points,row});
   }
   function street(axis, k) {
     if (type === 4) return 'collector';
@@ -243,7 +243,7 @@ function districtLayout(cell, project, hash, clip, roadsOnly=false, removedIds) 
         poly=half(half(poly,-ny,nx,left+pad),ny,-nx,-right+pad);
         for (let k=0; k<count; k++) {
           const mid=lo+(hi-lo)*(k+.5)/count, r=Math.min(.018,(hi-lo)/count*.23);
-          store('slab',half(half(poly,nx,ny,mid-r),-nx,-ny,-mid-r));
+          store('slab',half(half(poly,nx,ny,mid-r),-nx,-ny,-mid-r),x+','+y);
         }
       } else if (type===1 || type===6 || type===2) {
         const [lo,hi]=span(poly,-ny,nx);

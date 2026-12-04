@@ -1,13 +1,14 @@
 import { buildInfrastructure, clearStreetFixtures, quaySpans } from './regional-infrastructure.js';
-import { cell, colors, plan, transit, unit } from './regional-plan.js';
+import { cell, colors, plan, transit, unit, surroundings } from './regional-plan.js';
 
 import { buildStreets, neighborhood } from './street-surfaces.js';
+import { districtParcels, buildMassingTile } from './regional-buildings.js';
 import { roadWidths } from './street-profile.js';
 
 const paving={lot:'#c0b7a3',slab:'#afa999',park:'#899e77',plaza:'#c9bba2',hub:'#9eafa7'};
 // Parcels use the green and blue channels for paving and turf.
 const surfaces={lot:'#09100e',slab:'#09880a',park:'#0013e5',plaza:'#00f807',hub:'#00e20e'};
-const groundChunks=new Map(),regions=new Map();
+const groundChunks=new Map();
 function ground(x,z){
   const key=x+','+z;
   if(!groundChunks.has(key)){
@@ -15,14 +16,6 @@ function ground(x,z){
     groundChunks.set(key,plan.groundChunk(x,z,cell));
   }
   return groundChunks.get(key);
-}
-function surroundings(x,z){
-  const i=Math.floor(x/4)*4,j=Math.floor(z/4)*4,key=i+','+j;
-  if(!regions.has(key)){
-    if(regions.size>=12)regions.delete(regions.keys().next().value);
-    regions.set(key,transit.region(i-3,j-3,i+7,j+7));
-  }
-  return regions.get(key);
 }
 function polygon(ctx,points,dx=0,dz=0){
   ctx.beginPath();points.forEach(([x,z],i)=>i?ctx.lineTo(x+dx,z+dz):ctx.moveTo(x+dx,z+dz));ctx.closePath();ctx.fill();
@@ -37,13 +30,7 @@ function drawSurface(ctx,bounds,view,physical){
     if(ring.every(p=>p[0]+u<left)||ring.every(p=>p[0]+u>right)||ring.every(p=>p[1]+v<top)||ring.every(p=>p[1]+v>bottom))continue;
     ctx.fillStyle=physical?'rgb(0,'+(18+c.type*3)+','+(28+c.type*2)+')':colors[c.type];polygon(ctx,ring,u,v);
     if(detailed){
-      if(!c.parcels){
-        const r=Math.max(...ring.map(p=>Math.hypot(...p))),area=[u-r,v-r,u+r,v+r];
-        const cuts=plan.reserves(c,plan.water.region(...area));
-        // Use a complete corridor survey for the parcel even at a viewport edge.
-        c.parcels=plan.water.dryPlots(plan.layout(c).plots,c.center,cuts.concat(surroundings(Math.floor(u),Math.floor(v)).reservations(...area)));
-      }
-      for(const plot of c.parcels){
+      for(const plot of districtParcels(c)){
         ctx.fillStyle=(physical?surfaces:paving)[plot.kind];polygon(ctx,plot.points);
         ctx.strokeStyle=physical?'#00652a':'rgba(81,83,70,.42)';ctx.lineWidth=.0013;ctx.stroke();
       }
@@ -114,6 +101,7 @@ self.onmessage=({data})=>{
     if(tile){
       const streets=neighborhood(x,z,unit,ground,view.ramps);
       const mesh=buildStreets(x,z,unit,streets,plan.water.region(...area).water);
+      infrastructure.buildings=buildMassingTile(x,z,transfer);
       infrastructure.street=mesh;transfer.push(mesh.position.buffer,mesh.index.buffer);
       infrastructure.spans.push(...quaySpans(x,z,plan.water,unit,streets));
       clearStreetFixtures(infrastructure,streets,x,z,unit,plan.water,view);

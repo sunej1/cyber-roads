@@ -153,7 +153,7 @@ restartButton.addEventListener('click', () => startFlight(guided, true));
 cameraButton.addEventListener('click', changeCamera);
 pauseButton.addEventListener('click', () => setStatus('paused'));
 recoverButton.addEventListener('click', () => {
-  flight.position.y=Math.max(flight.position.y,95);flight.speed=flight.lift=flight.pitch=flight.bank=0;
+  flight.position.y=Math.max(flight.position.y,95,(city?.roofAt(flight.position.x,flight.position.z)??0)+12);flight.speed=flight.lift=flight.pitch=flight.bank=0;
   snapCamera=true;
   canvas.focus({ preventScroll: true });
 });
@@ -257,6 +257,20 @@ function updateCamera(dt) {
     Math.max(7, flight.position.y + orbitHeight),
     flight.position.z - origin.z + Math.cos(orbit) * distance,
   );
+  // Pull the chase camera in when a wall lies between it and the hovercar.
+  if(!noseCamera){
+    const craftX=flight.position.x-origin.x,craftZ=flight.position.z-origin.z;
+    for(let step=1;step<=6;step++){
+      const t=step/6,wx=flight.position.x+(desiredCamera.x-craftX)*t;
+      const wz=flight.position.z+(desiredCamera.z-craftZ)*t,y=THREE.MathUtils.lerp(flight.position.y,desiredCamera.y,t);
+      if(city.roofAt(wx,wz,y,1)){
+        const f=(step-1)/6;
+        desiredCamera.set(THREE.MathUtils.lerp(craftX,desiredCamera.x,f),
+          THREE.MathUtils.lerp(flight.position.y+2,desiredCamera.y,f),THREE.MathUtils.lerp(craftZ,desiredCamera.z,f));
+        break;
+      }
+    }
+  }
   const ahead = noseCamera ? 53 : (opening ? 24 : 25) + flight.speed * .22;
   const lookDirection = noseCamera ? heading + lookYaw : heading + lookYaw * .22 + panorama;
   desiredTarget.set(
@@ -272,6 +286,7 @@ function updateCamera(dt) {
   } else {
     const smoothing = 1 - Math.exp(-dt * (noseCamera ? 15 : 7));
     camera.position.lerp(desiredCamera, smoothing);
+    if(city.roofAt(camera.position.x+origin.x,camera.position.z+origin.z,camera.position.y,1))camera.position.copy(desiredCamera);
     target.lerp(desiredTarget, smoothing);
   }
   const offsetX = opening && width > 960 ? -width * .025 : 0;
@@ -293,7 +308,7 @@ function frame(now) {
     for (const input of fingers.values()) inputs.add(input);
     accumulator += dt;
     while (accumulator >= pace) {
-      advanceFlight(flight, inputs, guided, pace,city.blocked);
+      advanceFlight(flight, inputs, guided, pace,city.blocked,city.roofAt);
       accumulator -= pace;
     }
   }

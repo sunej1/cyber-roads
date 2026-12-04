@@ -31,10 +31,19 @@ export function surveyFlight(district){
   }
   return f;
 }
-export function advanceFlight(f,input,guided,dt,blocked){
+export function advanceFlight(f,input,guided,dt,blocked,roofAt){
   if(!guided){f.warning=Math.max(0,f.warning-dt);steerFlight(f,input,dt,5,undefined,blocked);return;}
   f.speed=MathUtils.damp(f.speed,55,1.15,dt);
-  const step=f.speed*dt; f.station=(f.station+step/length)%1;route.getPointAt(f.station,f.position);
+  const lastHeight=f.position.y,step=f.speed*dt; f.station=(f.station+step/length)%1;route.getPointAt(f.station,f.position);
+  if(roofAt){
+    let desired=f.position.y;
+    for(const ahead of [0,30,75,150]){
+      route.getPointAt((f.station+ahead/length)%1,tangent);
+      desired=Math.max(desired,roofAt(tangent.x,tangent.z,-Infinity,10)+12-ahead*.18);
+    }
+    f.position.y=Math.max(roofAt(f.position.x,f.position.z,-Infinity,7)+9,
+      MathUtils.damp(lastHeight,desired,1.8,dt));
+  }
   route.getTangentAt(f.station,tangent);
   const delta=bearing(tangent)-f.yaw,turn=Math.atan2(Math.sin(delta),Math.cos(delta));
   f.yaw+=turn*(1-Math.exp(-6*dt));f.bank=MathUtils.damp(f.bank,-MathUtils.clamp(turn*1.6,-.4,.4),4,dt);

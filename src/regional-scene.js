@@ -3,11 +3,13 @@ import { texture,box,batch,beam } from './scene-parts.js';
 import { blocksFlight } from './regional-infrastructure.js';
 import { asphalt, cement, metal, stone, lamp, groundMaterial, streetMaterials, bridgeSigns, stationAssets, vehicle } from './transit-assets.js';
 import { waterSlope } from './water-surface.js';
+import { massingRoof } from './massing/collision.js';
 import { unit } from './regional-plan.js';
 import { requestRegion,cancelRegion } from './regional-stream.js';
 
 const floor=new THREE.PlaneGeometry(unit,unit).rotateX(-Math.PI/2);
 const hardware=new THREE.MeshStandardMaterial({roughness:.56,metalness:.31});
+const massMaterial=new THREE.MeshStandardMaterial({color:0x9c9b97,roughness:1,metalness:0,flatShading:true});
 const shaft=new THREE.CylinderGeometry(.49,.63,1,8);
 const cap=new THREE.CylinderGeometry(.5,.24,1,4).rotateY(Math.PI/4);
 function deckMesh(spans){
@@ -101,6 +103,18 @@ export function createRegionalCity(scene,origin){
       for(const group of data.street.groups)g.addGroup(...group);
       g.computeVertexNormals();group.add(new THREE.Mesh(g,roadMaterials));
     }
+    tile.masses=data.buildings.map(cluster=>{
+      const mesh=positions=>{
+        const g=new THREE.BufferGeometry();
+        g.setAttribute('position',new THREE.BufferAttribute(positions,3));
+        const m=new THREE.Mesh(g,massMaterial);group.add(m);return m;
+      };
+      const near=mesh(cluster.near),far=mesh(cluster.far);
+      // Meshes own the transferred attributes; collision retains only plate outlines and bounds.
+      delete cluster.near;delete cluster.far;
+      return {...cluster,near,far};
+    });
+    checkArrival=true;
     if(data.spans.length)group.add(deckMesh(data.spans));
     const pillars=[],columns=[],caps=[],steel=[];
     for(const {a,b,w,kind} of data.braces){
@@ -138,7 +152,22 @@ export function createRegionalCity(scene,origin){
     };
     group.position.set(tile.x*unit-origin.x,0,tile.z*unit-origin.z);scene.add(group);
   }
-  let prevX,prevZ;
+  let prevX,prevZ,lastPosition,checkArrival=true;
+  function roofAt(x,z,y=-Infinity,margin=4){
+    let roof=0;
+    // The centroid owns the mesh even when the building crosses a tile seam.
+    const cx=Math.floor(x/unit),cz=Math.floor(z/unit);
+    for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++){
+      const t=tiles.get('tile/'+i+'/'+j);
+      if(!t?.masses)continue;
+      const lx=x-i*unit,lz=z-j*unit;
+      for(const c of t.masses){
+        if(lx<c.minX-margin || lx>c.maxX+margin || lz<c.minZ-margin || lz>c.maxZ+margin)continue;
+        roof=Math.max(roof,massingRoof(c.blocks,lx,lz,y,margin));
+      }
+    }
+    return roof;
+  }
   function update(time,p){
     const cx=Math.floor(p.x/unit),cz=Math.floor(p.z/unit);
     if(cx!==prevX || cz!==prevZ){
@@ -155,6 +184,16 @@ export function createRegionalCity(scene,origin){
       for(const t of missing.sort((a,b)=>a.d-b.d)){
         tiles.set(t.key,t);requestRegion(t.key,{type:'tile',x:t.x,z:t.z,width:768,height:768},t.d,data=>install(t,data));
       }
+    }
+    if(checkArrival || p!==lastPosition){
+      const roof=roofAt(p.x,p.z,p.y);
+      if(roof)p.y=Math.max(p.y,roof+10);
+      checkArrival=false;lastPosition=p;
+    }
+    for(const t of tiles.values())for(const c of t.masses??[]){
+      const distance=Math.hypot(t.x*unit+c.cx-p.x,t.z*unit+c.cz-p.z);
+      const detailed=distance<(c.near.visible?560:500);
+      c.near.visible=detailed;c.far.visible=!detailed;
     }
     water.material.uniforms.clock.value=time;
     for(const {route,group} of fleet.values()){
@@ -177,10 +216,12 @@ export function createRegionalCity(scene,origin){
       group.visible=Boolean(tiles.get('tile/'+tx+'/'+tz)?.group);
     }
   }
+  update.roofAt=roofAt;
   update.blocked=p=>{
-    if(p.y>=90)return false;
+    if(roofAt(p.x,p.z,p.y))return true;
     const x=Math.floor(p.x/unit),z=Math.floor(p.z/unit);
     if(!tiles.get('tile/'+x+'/'+z)?.collision)return true;
+    if(p.y>=90)return false;
     for(let i=Math.floor((p.x-36)/unit);i<=Math.floor((p.x+36)/unit);i++){
       for(let j=Math.floor((p.z-36)/unit);j<=Math.floor((p.z+36)/unit);j++){
         const data=tiles.get('tile/'+i+'/'+j)?.collision;

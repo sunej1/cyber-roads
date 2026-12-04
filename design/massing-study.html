@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Meridian building study</title>
+  <style>
+    :root { color-scheme: light; font: 16px system-ui, sans-serif; color:#20272a; background:#f6f5f0 }
+    body { max-width:1320px; margin:20px auto; padding:0 16px }
+    canvas { width:100%; height:auto; display:block; margin:12px 0 24px }
+    table { border-collapse:collapse; font-variant-numeric:tabular-nums }
+    td,th { padding:.4em .7em; border-bottom:1px solid #bec2bc; text-align:right }
+    th:first-child { text-align:left } h2 { font-size:1.1rem }
+  </style>
+</head>
+<body>
+  <p id="status">Generating fixed lots…</p>
+  <canvas id="sheet" aria-label="Eleven district silhouettes at street level, mid altitude and far distance"></canvas>
+  <canvas id="city" aria-label="Mixed district city view from the actual regional map"></canvas>
+  <section aria-labelledby="performance"><h2 id="performance">Generation and geometry cost</h2>
+    <p id="summary"></p>
+    <table><thead><tr><th>District</th><th>Median spec (ms)</th><th>Median build (ms)</th><th>Peak triangles</th><th>Over budget</th></tr></thead><tbody></tbody></table>
+  </section>
+  <script type="module" src="./massing-study.js"></script>
+</body>
+</html>

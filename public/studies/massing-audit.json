@@ -1,0 +1,93 @@
+{
+  "totals": {
+    "medianSpecMs": 0.0138,
+    "medianNearBuildMs": 0.0219,
+    "districtCells": 27,
+    "buildings": 3305,
+    "neighboringPairs": 2951,
+    "otherCellPairs": 2,
+    "reservationPairs": 432,
+    "skybridges": 63,
+    "triangleBudget": 768,
+    "violations": 0
+  },
+  "districts": [
+    {
+      "district": "Japantown",
+      "lots": 420,
+      "medianSpecMs": 0.0123,
+      "medianNearBuildMs": 0.0112,
+      "maxTriangles": 36
+    },
+    {
+      "district": "Chinatown",
+      "lots": 831,
+      "medianSpecMs": 0.0134,
+      "medianNearBuildMs": 0.0276,
+      "maxTriangles": 216
+    },
+    {
+      "district": "Corporate district",
+      "lots": 91,
+      "medianSpecMs": 0.016,
+      "medianNearBuildMs": 0.0177,
+      "maxTriangles": 48
+    },
+    {
+      "district": "Slums",
+      "lots": 294,
+      "medianSpecMs": 0.0143,
+      "medianNearBuildMs": 0.0235,
+      "maxTriangles": 108
+    },
+    {
+      "district": "Mass housing",
+      "lots": 156,
+      "medianSpecMs": 0.0128,
+      "medianNearBuildMs": 0.0095,
+      "maxTriangles": 36
+    },
+    {
+      "district": "Industrial district",
+      "lots": 13,
+      "medianSpecMs": 0.0214,
+      "medianNearBuildMs": 0.0381,
+      "maxTriangles": 184
+    },
+    {
+      "district": "Upper-class Residential",
+      "lots": 275,
+      "medianSpecMs": 0.0311,
+      "medianNearBuildMs": 0.0686,
+      "maxTriangles": 552
+    },
+    {
+      "district": "Entertainment",
+      "lots": 102,
+      "medianSpecMs": 0.0149,
+      "medianNearBuildMs": 0.0221,
+      "maxTriangles": 24
+    },
+    {
+      "district": "Technology bazaar",
+      "lots": 420,
+      "medianSpecMs": 0.0136,
+      "medianNearBuildMs": 0.0197,
+      "maxTriangles": 120
+    },
+    {
+      "district": "Docklands",
+      "lots": 202,
+      "medianSpecMs": 0.0186,
+      "medianNearBuildMs": 0.0298,
+      "maxTriangles": 168
+    },
+    {
+      "district": "Riverfront Commercial",
+      "lots": 501,
+      "medianSpecMs": 0.0135,
+      "medianNearBuildMs": 0.0119,
+      "maxTriangles": 60
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "rows": [
+    {
+      "district": "Corporate",
+      "specMs": 0.0094,
+      "buildMs": 0.0125,
+      "peakTriangles": 48,
+      "overBudget": 0
+    },
+    {
+      "district": "Upper residential",
+      "specMs": 0.0437,
+      "buildMs": 0.075,
+      "peakTriangles": 600,
+      "overBudget": 0
+    },
+    {
+      "district": "Riverfront",
+      "specMs": 0.0094,
+      "buildMs": 0.0094,
+      "peakTriangles": 60,
+      "overBudget": 0
+    },
+    {
+      "district": "Slums",
+      "specMs": 0.0125,
+      "buildMs": 0.0125,
+      "peakTriangles": 108,
+      "overBudget": 0
+    },
+    {
+      "district": "Mass housing",
+      "specMs": 0.0094,
+      "buildMs": 0.0063,
+      "peakTriangles": 36,
+      "overBudget": 0
+    },
+    {
+      "district": "Industrial",
+      "specMs": 0.0125,
+      "buildMs": 0.0281,
+      "peakTriangles": 184,
+      "overBudget": 0
+    },
+    {
+      "district": "Docklands",
+      "specMs": 0.0125,
+      "buildMs": 0.025,
+      "peakTriangles": 168,
+      "overBudget": 0
+    },
+    {
+      "district": "Japantown",
+      "specMs": 0.0063,
+      "buildMs": 0.0063,
+      "peakTriangles": 36,
+      "overBudget": 0
+    },
+    {
+      "district": "Chinatown",
+      "specMs": 0.0094,
+      "buildMs": 0.025,
+      "peakTriangles": 192,
+      "overBudget": 0
+    },
+    {
+      "district": "Entertainment",
+      "specMs": 0.0063,
+      "buildMs": 0.0062,
+      "peakTriangles": 24,
+      "overBudget": 0
+    },
+    {
+      "district": "Tech bazaar",
+      "specMs": 0.0094,
+      "buildMs": 0.0125,
+      "peakTriangles": 96,
+      "overBudget": 0
+    }
+  ],
+  "failures": [],
+  "cityBuildings": 9611,
+  "districts": 11,
+  "medianSpecMs": 0.0094,
+  "medianBuildMs": 0.0125,
+  "budget": 768,
+  "lotCount": 528,
+  "seed": 72,
+  "repeatsPerLot": 32,
+  "browser": "Chrome"
+}
