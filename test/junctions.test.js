@@ -30,11 +30,27 @@ test('shared arterial chooses tier, pairs opposite ends, and clears shallow and 
     assert.equal(get(a,14)[0],.35);
     assert.ok(Math.abs(get(b,80)[0]-.35)<1e-10);
     assert.equal(get(b,80)[1],1);
-    assert.ok(get(a,50)[1]>.02 && get(a,2)[1]>.02);
+    assert.ok(!a.roads.some(r=>[50,2].includes(r.gridId)));
     assert.equal(get(b,1)[1],1);
-    assert.ok(get(a,3)[1]>.02 && get(b,4)[1]<.98);
+    assert.ok(!a.roads.some(r=>r.gridId===3) && !b.roads.some(r=>r.gridId===4));
     assert.equal(b.cuts.length,1);
     assert.ok(b.cuts[0].points.reduce((area,p,i,ring)=>area+p[0]*ring[(i+1)%4][1]-p[1]*ring[(i+1)%4][0],0)>0);
     assert.equal(B.roads.find(r=>r.gridId===80).a[0],.37);
   }
+});
+
+test('a rejected approach peels back to the grid and a short accepted approach passes the former crossing',()=>{
+  const cell={center:[0,0],shape:{borders:[{points:[[0,0],[1,0]],owner:true,neighbor:[0,-1]}]}};
+  const road=(id,a,b,kind='local')=>({gridId:id,kind,width:.01,a,b});
+  const roads=[
+    road(0,[.45,0],[.45,.035],'collector'),road(1,[.45,.035],[.45,.2],'collector'),
+    road(2,[.45,.035],[.60,.035]),road(3,[.45,.035],[.29,.035]),
+    road(4,[.48,0],[.48,.018]),road(5,[.48,.018],[.48,.24]),
+    road(6,[.48,.24],[.30,.24]),road(7,[.48,.24],[.66,.24]),
+    road(8,[.30,.24],[.30,.31],'alley')
+  ];
+  const neighbor={cell:{center:[0,-1]},roads:[]};
+  const result=join(cell,roads,()=>neighbor,water.drySegments);
+  assert.deepEqual([...result.roads.map(r=>r.gridId)].sort(),[0,1,6,7,8]);
+  assert.deepEqual([...result.removedIds].sort(),[2,3,4,5]);
 });

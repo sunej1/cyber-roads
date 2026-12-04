@@ -1,5 +1,5 @@
 // Coordinates and full road widths are in the study's 640 m cell units.
-function districtLayout(cell, project, hash, clip, roadsOnly=false) {
+function districtLayout(cell, project, hash, clip, roadsOnly=false, removedIds) {
   // Street pitches in 40 m modules, then typical lot frontage and local street width in cell units.
   const profiles = [
     [2, 2, .032, .009], [1, 2, .026, .006],
@@ -99,9 +99,31 @@ function districtLayout(cell, project, hash, clip, roadsOnly=false) {
   function inside(p) {
     return bounds.every(([nx,ny,h]) => dot(p,nx,ny) >= h);
   }
+  const pending=[],removedSides=new Map();
+  function clearedSide(p,q){
+    for(const [a,b] of [[p,q],[q,p]]){
+      const ends=removedSides.get(a);
+      if(!ends)continue;
+      if(ends.has(b))return true;
+      const dx=b[0]-a[0],dy=b[1]-a[1],squared=dx*dx+dy*dy;
+      for(const end of ends){
+        const x=end[0]-a[0],y=end[1]-a[1],along=x*dx+y*dy;
+        if(along<=0 || Math.abs(dx*y-dy*x)>1e-10)continue;
+        // A block side can cover two grid segments, or just half of one.
+        if(along>=squared || removedSides.get(end)?.has(b))return true;
+      }
+    }
+    return false;
+  }
   let gridId;
   function road(kind, a, b) {
     const id=gridId++;
+    if(!roadsOnly && removedIds?.has(id)){
+      for(const [p,q] of [[a,b],[b,a]]){
+        if(!removedSides.has(p))removedSides.set(p,new Set());
+        removedSides.get(p).add(q);
+      }
+    }
     const keepA=inside(a), keepB=inside(b);
     if (keepA && keepB) {
       roads.push({kind,a,b,width:width(kind),gridId:id});
@@ -174,11 +196,17 @@ function districtLayout(cell, project, hash, clip, roadsOnly=false) {
     // the resulting road setbacks, including the diagonal frontage of triangular blocks.
     function parcels(face, sides, salt) {
       if(roadsOnly)return;
+      // The next grid block owns the north and east streets of this face.
+      if(removedIds?.size)pending.push(()=>finishFace(face,sides,salt));
+      else finishFace(face,sides,salt);
+    }
+    function finishFace(face,sides,salt){
       let poly=face;
       for (let k=0; k<face.length; k++) {
         const p=face[k], q=face[(k+1)%face.length];
         const nx=p[1]-q[1], ny=q[0]-p[0];
-        const setback=.0015+(sides[k] ? width(sides[k])/2 : 0);
+        const reclaimed=sides[k] && removedSides.size && clearedSide(p,q);
+        const setback=reclaimed?0:.0015+(sides[k] ? width(sides[k])/2 : 0);
         poly=half(poly,nx,ny,dot(p,nx,ny)+setback*Math.hypot(nx,ny));
       }
       for(const block of wedgeBlocks(poly)){
@@ -250,5 +278,6 @@ function districtLayout(cell, project, hash, clip, roadsOnly=false) {
       parcels([b,c,d],[east,north,'boulevard'],50);
     } else parcels(corners,[south,east,north,west],40);
   }
+  for(const finish of pending)finish();
   return {roads,plots};
 }

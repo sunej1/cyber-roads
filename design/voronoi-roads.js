@@ -154,10 +154,10 @@ function meridianRoadPlan(seed, smoothArterials=true) {
     };
   }
   const approaches=new Map();
-  function grid(cell,roadsOnly){
+  function grid(cell,roadsOnly,removedIds){
     const shape=cell.shape;
     const layout=districtLayout(shape?{...cell,polygon:shape.hull,edges:shape.hullEdges}:cell,
-      gridProjection(cell),hash,clip,roadsOnly);
+      gridProjection(cell),hash,clip,roadsOnly,removedIds);
     if(shape?.pockets.length){
       layout.roads=layout.roads.flatMap(road=>{
         const pieces=[];
@@ -179,15 +179,15 @@ function meridianRoadPlan(seed, smoothArterials=true) {
     const cell=district(i,j);
     return remember(cell,grid(cell,true).roads);
   }
-  function junctions(cell,raw){
+  function junctions(cell){
     if(cell.junctions)return cell.junctions;
     let entry=approaches.get(cell.i+','+cell.j);
-    if(!entry)entry=remember(cell,raw??grid(cell,true).roads);
+    if(!entry)entry=remember(cell,grid(cell,true).roads);
     return cell.junctions=arterialJunctions(cell,entry.roads,readNeighbor,water.drySegments);
   }
   function layout(cell){
     if(cell.layout)return cell.layout;
-    const layout=grid(cell,false),joined=junctions(cell,layout.roads);
+    const joined=junctions(cell),layout=grid(cell,false,joined.removedIds);
     layout.roads=joined.roads;
     if(joined.cuts.length)layout.plots=water.dryPlots(layout.plots,[0,0],joined.cuts);
     return cell.layout=layout;

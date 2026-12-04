@@ -30,7 +30,7 @@ function prepareArterialWedges(cell) {
     const result=[];
     for(const block of intersect(input,rings)){
       if(Math.abs(area(block)-area(input))<scale*scale*1e-9){
-        result.push({points,open:false});continue;
+        result.push({points:block.map(coords),open:false});continue;
       }
       if(!inset(block,halfBlock).length){
         result.push({points:block.map(coords),open:true});continue;
